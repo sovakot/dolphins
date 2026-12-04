@@ -28,6 +28,12 @@ hl.monitor({
     scale    = "auto",
 })
 
+hl.config({
+    xwayland = {
+        force_zero_scaling = true
+    }
+})
+
 
 ---------------------
 ---- MY PROGRAMS ----
@@ -291,6 +297,7 @@ hl.bind(mainMod .. " + D", hl.dsp.window.fullscreen({ action = "toggle", mode = 
 hl.bind(mainMod .. " + A", hl.dsp.global("ai:toggle"))
 hl.bind(mainMod .. " + I", hl.dsp.global("settings:toggle"))
 hl.bind(mainMod .. " + Z", hl.dsp.global("connections:toggle"))
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("kitty -d ~/roblox ~/.local/bin/claude --continue"))
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.global("taskmanager:toggle"))
 local superClean = false
 local modCode = ({ SUPER = 133, ALT = 64, CTRL = 37, SHIFT = 50 })[mainMod] or 133
@@ -436,7 +443,7 @@ local function snoopy(key, fallback)
     return v or fallback
 end
 
-for _, app in ipairs({ { "tetris", 0.34, 0.8, 0.33, 0.1 }, { "movies", 0.75, 0.75, 0.125, 0.125 } }) do
+for _, app in ipairs({ { "tetris", 0.34, 0.8, 0.33, 0.1 }, { "movies", 0.75, 0.75, 0.125, 0.125 }, { "calendar", 0.7, 0.75, 0.15, 0.125 } }) do
     local k = app[1]
     hl.window_rule({
         name  = "dolphin-" .. k,
