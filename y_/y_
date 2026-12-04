@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+import hmac
 import json
 import os
+import secrets
 import socket
 import sys
 import time
@@ -9,7 +11,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 CONF = os.path.join(HERE, "y_.json")
 BASE = {"ip": "", "port": 7070, "folder": "~/y_", "key": "", "retry": 5}
 USAGE = """y_                  send the files in the folder to the y_terminal computer
-y_ set NAME VALUE   NAME is one of: ip port folder key retry"""
+y_ set NAME VALUE   NAME is one of: ip port folder key retry
+                    ip can stay empty: then y_ finds y_terminal by itself"""
 
 
 def load():
@@ -83,19 +86,64 @@ def give(s, root, rel):
     print(time.strftime("%H:%M:%S  ") + "sent " + rel, flush=True)
 
 
-def talk(c, root, note):
-    with socket.create_connection((c["ip"], c["port"]), timeout=5) as s:
+def proof(key, nonce):
+    return hmac.new(key.encode(), nonce.encode(), "sha256").hexdigest()
+
+
+def gateway():
+    try:
+        with open("/proc/net/route") as f:
+            for row in f.readlines()[1:]:
+                p = row.split()
+                if len(p) > 3 and p[1] == "00000000" and int(p[3], 16) & 2:
+                    return socket.inet_ntoa(bytes.fromhex(p[2])[::-1])
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def find(c):
+    out = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            u.settimeout(1)
+            u.sendto(b"y_?", ("255.255.255.255", c["port"]))
+            end = time.time() + 1
+            while time.time() < end:
+                data, addr = u.recvfrom(64)
+                if data == b"y_!" and addr[0] not in out:
+                    out.append(addr[0])
+    except OSError:
+        pass
+    for ip in (gateway(), "127.0.0.1"):
+        if ip and ip not in out:
+            out.append(ip)
+    return out
+
+
+def talk(c, ip, root, note):
+    with socket.create_connection((ip, c["port"]), timeout=3) as s:
         s.settimeout(90)
         f = s.makefile("rb")
-        tell(s, {"hello": socket.gethostname(), "key": c["key"], "target": c["ip"], "files": files(root)})
+        mine = secrets.token_hex(16)
+        tell(s, {"hello": socket.gethostname(), "nonce": mine})
         first = read(f)
-        if not first or not first.get("ok"):
-            return note("y_terminal refused this computer: " + str((first or {}).get("why", "no answer")))
-        note("connected to y_terminal at " + c["ip"])
+        if not first or not isinstance(first.get("nonce"), str):
+            return False
+        if not hmac.compare_digest(str(first.get("proof", "")), proof(c["key"], mine)):
+            note("y_terminal at " + ip + " has a different key")
+            return False
+        tell(s, {"proof": proof(c["key"], first["nonce"]), "files": files(root)})
+        second = read(f)
+        if not second or not second.get("ok"):
+            note("y_terminal at " + ip + " refused this computer: " + str((second or {}).get("why", "no answer")))
+            return False
+        note("connected to y_terminal at " + ip)
         while True:
             m = read(f)
             if m is None:
-                return
+                return True
             if m.get("cmd") == "list":
                 tell(s, {"files": files(root)})
             elif m.get("cmd") == "get":
@@ -105,8 +153,6 @@ def talk(c, root, note):
 
 
 def run(c):
-    if not c["ip"]:
-        sys.exit("No IP is set. Run: y_ set ip <the IP that y_terminal shows>")
     root = folder(c)
     last = [""]
 
@@ -115,13 +161,15 @@ def run(c):
             last[0] = text
             print(time.strftime("%H:%M:%S  ") + text, flush=True)
 
-    print("folder %s, y_terminal at %s port %d" % (root, c["ip"], c["port"]), flush=True)
+    print("folder %s, y_terminal at %s port %d" % (root, c["ip"] or "(found by itself)", c["port"]), flush=True)
     while True:
-        try:
-            talk(c, root, note)
-        except OSError:
-            pass
-        note("y_terminal is not open at %s, trying again every %d s" % (c["ip"], max(1, c["retry"])))
+        for ip in [c["ip"]] if c["ip"] else find(c):
+            try:
+                if talk(c, ip, root, note):
+                    break
+            except OSError:
+                pass
+        note("y_terminal is not open, trying again every %d s" % max(1, c["retry"]))
         time.sleep(max(1, c["retry"]))
 
 
