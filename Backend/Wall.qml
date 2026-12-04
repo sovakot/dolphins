@@ -20,6 +20,7 @@ Scope {
     property int owed: -1
     readonly property string script: decodeURIComponent(Qt.resolvedUrl("Wall.sh").toString().replace(/^file:\/\//, ""))
     readonly property bool given: typeof cfg?.dolphin_Background === "string"
+    readonly property bool still: cfg?.dolphin_BackgroundVideo === false
     readonly property real sat: Math.max(-1, Math.min(1, Number(cfg?.dolphin_BackgroundSaturation ?? 0) || 0))
     readonly property string plan: !given ? "" : [cfg.dolphin_Background, cfg.dolphin_BackgroundTransition ?? "wave", cfg.dolphin_BackgroundDuration ?? 1, cfg.dolphin_ThemeMatch ?? 0.7, sat].join("\n")
     readonly property string folder: String(cfg?.settings_WallpaperFolder ?? "~/Dolphin/Data/Static/Images/Wallpaper").replace(/\/+$/, "")
@@ -44,7 +45,7 @@ Scope {
             settle.restart()
         } else settle.stop()
         quick = null
-        run.command = ["sh", script].concat(args)
+        run.command = ["env", "DOLPHIN_STILL=" + (still ? "1" : "0"), "sh", script].concat(args)
         run.running = true
     }
     function finish() {
@@ -60,7 +61,7 @@ Scope {
         if (plan === "") return
         if (run.running || beat.running) { settle.restart(); return }
         const args = plan.split("\n")
-        run.command = ["sh", script, args[0], "none", "0", args[3], args[4], "", "settle"]
+        run.command = ["env", "DOLPHIN_STILL=" + (still ? "1" : "0"), "sh", script, args[0], "none", "0", args[3], args[4], "", "settle"]
         run.running = true
     }
     function take(text) {
@@ -130,6 +131,7 @@ Scope {
     }
 
     onPlanChanged: apply()
+    onStillChanged: apply()
     Component.onCompleted: apply()
 
     GlobalShortcut { appid: "wallpaper"; name: "next"; onPressed: wall.step() }

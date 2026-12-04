@@ -16,10 +16,10 @@ Kit {
         sidebar_HighlightColor: "Active", sidebar_HighlightLobes: 6, sidebar_HighlightDepth: 0.28, sidebar_HighlightRotation: 15,
         sidebar_Label: true, sidebar_LabelScale: 1, sidebar_LabelColor: "Text", sidebar_LabelCursor: "_",
         sidebar_Add: true, sidebar_SlideTime: 300, sidebar_SlideEasing: "OutExpo", sidebar_FadeTime: 150, sidebar_HoverTime: 180,
-        sidebar_Widgets: [{ Key: "tetris", Icon: "" }, { Key: "movies", Icon: "f008" }]
+        sidebar_Widgets: [{ Key: "tetris", Icon: "" }, { Key: "movies", Icon: "f008" }, { Key: "calendar", Icon: "f133" }]
     })
 
-    readonly property var kinds: ["tetris", "movies"]
+    readonly property var kinds: ["tetris", "movies", "calendar"]
     readonly property var widgets: s("sidebar_Widgets").filter(w => w && typeof w.Key === "string")
     readonly property var labels: widgets.map(w => word(w.Key)).concat(s("sidebar_Add") ? [word("add widget")] : [])
     readonly property real widest: Math.max(0, ...labels.map(span)) + 1
@@ -86,6 +86,11 @@ Kit {
     LazyLoader {
         active: root.isOpen("movies")
         Movies { onGone: Qt.callLater(root.stop, "movies") }
+    }
+
+    LazyLoader {
+        active: root.isOpen("calendar")
+        Calendar { onGone: Qt.callLater(root.stop, "calendar") }
     }
 
     readonly property bool out: win.visible && win.shown

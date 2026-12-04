@@ -13,7 +13,8 @@ Singleton {
     readonly property bool valid: raw !== null
     readonly property var stock: obj(back.text()) ?? {}
     readonly property var solid: merge(raw ?? {}, stock)
-    readonly property var values: solid
+    readonly property bool lean: String(solid.system_Mode ?? "normal").toLowerCase() === "minimal"
+    readonly property var values: lean && plain(solid.system_Minimal) ? Object.assign({}, solid, solid.system_Minimal) : solid
     readonly property var tones: shade ?? seen ?? pick(solid).set ?? ({})
     readonly property string look: { const p = pick(solid); return p.name + "|" + JSON.stringify(p.set ?? {}) }
     property var shade: null
@@ -49,7 +50,7 @@ Singleton {
         const now = pick(solid), time = Math.max(0, Number(solid.dolphin_ThemeFade ?? 400) || 0), before = shade ?? seen
         let moved = 0
         if (now.set && before) for (const k in now.set) if (now.set[k] !== before[k]) moved++
-        if (!now.set || !before || time < 40 || solid.system_Animations === false || (now.name === wore && moved < 3)) {
+        if (!now.set || !before || time < 40 || values.system_Animations === false || (now.name === wore && moved < 3)) {
             fader.stop()
             shade = null
             seen = now.set

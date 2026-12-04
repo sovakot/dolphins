@@ -11,7 +11,7 @@ Kit {
     base: ({
         manager_Show: true, manager_Title: "SNOOPY MANAGER", manager_Icon: "f18b4", manager_Inverted: true, manager_Background: true,
         manager_Width: 0.5, manager_Height: 0.65, manager_CoreBars: false, manager_ProcessWindow: true, manager_ProcessWidth: 0.38, manager_ProcessHeight: 0.6,
-        manager_TextSize: 13, manager_Interval: 1500, manager_History: 60, manager_Sort: "size", manager_SortDown: true,
+        manager_TextSize: 13, manager_Interval: 1500, manager_History: 60, manager_Sort: "size", manager_SortDown: true, manager_EndWait: 2000,
         manager_FetchIcon: "f303", manager_FetchLabel: "neofetch", manager_FetchLogo: "neofetch -L", manager_FetchInfo: "neofetch --stdout",
         manager_Color: "Background", manager_TextColor: "Text", manager_IconColor: "Text", manager_ActiveColor: "Active", manager_HoverColor: "Inactive",
         manager_BorderColor: "Accent2", manager_BarColor: "Active", manager_BarStrength: 0.55, manager_LineColor: "Text", manager_DangerColor: "#e06c75"
@@ -218,7 +218,10 @@ Kit {
         const own = g.child ? g.parent : g.name
         if (own === "qs" || own === "quickshell") return flash(word("That is Dolphin itself. Restart it with Super+Shift+R instead."))
         slain = g.child ? g.name + " " + g.pid : g.name
-        slay.command = ["kill"].concat(force ? ["-9"] : []).concat(g.pids.map(p => String(p)))
+        const ids = g.pids.map(p => String(parseInt(p))).join(" ")
+        const tries = Math.max(0, Math.round(s("manager_EndWait") / 100))
+        const gone = " 2>/dev/null || { for p in " + ids + "; do [ -d /proc/$p ] && exit 1; done; exit 0; }"
+        slay.command = ["sh", "-c", force ? "kill -9 " + ids + gone : "kill " + ids + gone + "; i=0; while [ $i -lt " + tries + " ] && kill -0 " + ids + " 2>/dev/null; do sleep 0.1; i=$((i+1)); done; kill -9 " + ids + " 2>/dev/null; exit 0"]
         slay.running = true
     }
 
@@ -278,7 +281,7 @@ Kit {
 
     Process {
         id: slay
-        onExited: (exitCode, exitStatus) => { if (exitCode !== 0) root.flash(root.word("Could not end") + " " + root.slain + ". " + root.word("It belongs to another user or already closed.")) }
+        onExited: (exitCode, exitStatus) => { if (exitCode !== 0) root.flash(root.word("Could not end") + " " + root.slain + ". " + root.word("It belongs to another user.")) }
     }
 
     Timer { id: hop; interval: 80; onTriggered: { root.hopping = false; root.show() } }
@@ -528,7 +531,7 @@ Kit {
                     width: parent.width - kill.width - 42
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
-                    text: root.note !== "" ? root.note : root.rows.length + " " + root.word("processes") + (root.gauge === "net" ? "  ·  " + root.word("only your own apps with open connections") : root.gauge === "gpu" ? "  ·  " + root.word("only your own apps using the graphics card") : "")
+                    text: root.note !== "" ? root.note : slay.running ? root.word("Ending") + " " + root.slain + "…" : root.rows.length + " " + root.word("processes") + (root.gauge === "net" ? "  ·  " + root.word("only your own apps with open connections") : root.gauge === "gpu" ? "  ·  " + root.word("only your own apps using the graphics card") : "")
                     font.family: root.font
                     font.pixelSize: root.px - 1
                     color: root.note !== "" ? root.bad : root.tx

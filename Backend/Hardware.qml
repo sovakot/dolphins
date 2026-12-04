@@ -23,6 +23,9 @@ Singleton {
     readonly property bool motionWindows: cfg?.system_AnimationsWindows !== false
     readonly property bool calm: !motion && motionWindows
     property bool calmed: false
+    readonly property bool lean: Config.lean
+    readonly property string leanLua: String(cfg?.system_MinimalHyprland ?? "")
+    property bool leaned: false
 
     readonly property bool adaptive: cfg?.system_AutoBrightness === true
     readonly property real autoMin: Math.max(0.02, Math.min(1, cfg?.system_AutoBrightnessMin ?? 0.15))
@@ -146,9 +149,14 @@ Singleton {
         if (calm) { calmed = true; hypr("hl.config({ animations = { enabled = false } })") }
         else if (calmed) { calmed = false; hypr("hl.config({ animations = { enabled = true } })") }
     }
+    function slim() {
+        if (lean && leanLua !== "") { leaned = true; hypr(leanLua) }
+        else if (leaned) { leaned = false; Quickshell.execDetached(["hyprctl", "reload"]) }
+    }
     function restore() {
         if (shift) arm()
         if (calm) hush()
+        if (lean) slim()
     }
     function installProfiles() {
         if (install.running) return
@@ -267,6 +275,8 @@ Singleton {
     onShiftChanged: shift ? arm() : still()
     onShiftRadiusChanged: if (shift && armed) { shiftAt = 0; show() }
     onCalmChanged: if (probed) hush()
+    onLeanChanged: if (probed) slim()
+    onLeanLuaChanged: if (probed && lean) slim()
     onAutoOnChanged: {
         ramp.stop()
         goal = -1

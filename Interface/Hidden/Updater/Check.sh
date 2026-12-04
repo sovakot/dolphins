@@ -54,10 +54,15 @@ if have jq; then
         J=""
     fi
 fi
+E=$J
+if [ -n "$J" ] && [ -n "$B" ]; then
+    L=$({ printf '%s\n' "$J"; printf '%s\n' "$B"; } | jq -c -s '.[0] as $c | .[1] as $b | if (($c.system_Mode // $b.system_Mode // "normal") | tostring | ascii_downcase) == "minimal" then $c + (($b.system_Minimal // {}) + (($c.system_Minimal // {}) | if type == "object" then . else {} end)) else empty end' 2>/dev/null)
+    [ -n "$L" ] && E=$L
+fi
 val() {
     v=""
     if have jq; then
-        [ -n "$J" ] && v=$(printf '%s' "$J" | jq -r --arg k "$1" '.[$k] | if . == null then empty else tostring end' 2>/dev/null)
+        [ -n "$E" ] && v=$(printf '%s' "$E" | jq -r --arg k "$1" '.[$k] | if . == null then empty else tostring end' 2>/dev/null)
         [ -z "$v" ] && [ -n "$B" ] && v=$(printf '%s' "$B" | jq -r --arg k "$1" '.[$k] | if . == null then empty else tostring end' 2>/dev/null)
     fi
     printf '%s' "${v:-$2}"
@@ -657,6 +662,16 @@ if on widget_NotificationShow && have busctl; then
         read -r comm < "/proc/$pid/comm"
         case "$comm" in qs|quickshell|.quickshell*) ;; *) out notify-owner "Another notification app is running ($comm)" "Only one app can receive notifications. While $comm is running, Dolphin's notification panel stays empty." "1. Open a terminal.\n2. Stop it now: pkill $comm\n3. Remove the line that starts it from hyprland.lua, or uninstall it, so it does not come back.\n4. Reload Dolphin." "" "" ;; esac
     fi
+fi
+
+if on sidebar_Show && have jq; then
+    sw=$(printf '%s' "${J:-$B}" | jq -c '.sidebar_Widgets // empty' 2>/dev/null)
+    [ -n "$sw" ] && for k in $(printf '%s' "$B" | jq -r '(.sidebar_Widgets // [])[] | .Key' 2>/dev/null); do
+        printf '%s' "$sw" | jq -e --arg k "$k" 'any(.[]; .Key == $k)' >/dev/null 2>&1 && continue
+        ic=$(printf '%s' "$B" | jq -r --arg k "$k" '(.sidebar_Widgets // [])[] | select(.Key == $k) | .Icon' 2>/dev/null)
+        nw=$(printf '%s' "$sw" | jq -c --arg k "$k" --arg i "$ic" '. + [{ Key: $k, Icon: $i }]' 2>/dev/null)
+        [ -n "$nw" ] && out "sidebar-$k" "The $k widget is not on the sidebar" "Dolphin has a $k widget, but sidebar_Widgets in config.json does not list it, so it has no icon on the sidebar." "Adds $k to the end of sidebar_Widgets in config.json, after the widgets already there. Press Ignore instead if you took it off on purpose." "Changes Settings" "set:sidebar_Widgets=$nw"
+    done
 fi
 
 [ -n "$tty" ] || echo "@ok"

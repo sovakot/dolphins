@@ -34,7 +34,7 @@ Singleton {
         for (const k of keys) if (!same(a[k], b[k], false)) return false
         return true
     }
-    function changed() { return !same(Config.values, Config.stock, true) }
+    function changed() { return !same(Config.solid, Config.stock, true) }
     function stamp(text, name) {
         const v = JSON.stringify(name), re = /("dolphin_Preset"\s*:\s*)"(?:[^"\\]|\\.)*"/
         if (re.test(text)) return text.replace(re, (m, a) => a + v)

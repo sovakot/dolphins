@@ -114,6 +114,7 @@ Scope {
         Now.sync()
         guard.locked = true
         root.barred()
+        confirm.restart()
     }
     function toggle() {
         if (s("session_Show") === false || guard.locked) return
@@ -128,6 +129,21 @@ Scope {
         else Quickshell.execDetached(["sh", "-c", String(it.Command ?? "")])
     }
     function step(d) { if (items.length) sel = (sel + d + items.length) % items.length }
+
+    property int tries: 0
+
+    Timer {
+        id: confirm
+        interval: 1500
+        onTriggered: {
+            if (!guard.locked || guard.secure) { root.tries = 0; return }
+            guard.locked = false
+            root.cleared()
+            if (root.tries++ < 5) again.start()
+        }
+    }
+
+    Timer { id: again; interval: 1000; onTriggered: root.lock() }
 
     GlobalShortcut { appid: "session"; name: "toggle"; onPressed: root.toggle() }
     GlobalShortcut { appid: "lockscreen"; name: "lock"; onPressed: root.lock() }

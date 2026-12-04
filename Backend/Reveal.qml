@@ -1,7 +1,6 @@
 pragma Singleton
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "../Data/Dynamic"
 
 Singleton {
@@ -26,25 +25,24 @@ Singleton {
     function gate(locked) {
         shut = locked
         if (locked) {
+            wait.stop()
+            last.stop()
             sure = false
             veiled = true
             return
         }
         if (!veiled) { sure = true; return }
         if (Config.values.dolphin_WaitUnlock === false) { veiled = false; sure = true; return }
-        if (wait.running) return
-        wait.command = ["sleep", String(pause / 1000)]
-        wait.running = true
+        if (!wait.running) wait.start()
     }
     function lift() {
         if (shut) return
         veiled = false
-        if (last.running) return
-        last.command = ["sleep", String(fade / 1000 + 0.25)]
-        last.running = true
+        last.restart()
     }
 
     Behavior on shade { NumberAnimation { duration: reveal.veiled ? 0 : reveal.fade; easing.type: Easing.OutCubic } }
-    Process { id: wait; onExited: reveal.lift() }
-    Process { id: last; onExited: if (!reveal.shut) reveal.sure = true }
+    Timer { id: wait; interval: reveal.pause; onTriggered: reveal.lift() }
+    Timer { id: last; interval: reveal.fade + 250; onTriggered: if (!reveal.shut) reveal.sure = true }
+    Timer { interval: reveal.pause + reveal.fade + 3000; running: reveal.veiled && !reveal.shut; onTriggered: reveal.lift() }
 }

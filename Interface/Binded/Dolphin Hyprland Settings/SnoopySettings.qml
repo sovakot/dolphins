@@ -134,6 +134,8 @@ Kit {
         { label: "Contrast", alt: "desktop widgets readable outline halo blend wallpaper clock", tab: "style", key: "Desktop widgets" },
         { label: "Modules", alt: "enable disable show hide panels", tab: "interface", key: "Modules" },
         { label: "Pinned bars", alt: "catbar sidebar taskbar stay open pin always visible", tab: "interface", key: "Bars" },
+        { label: "Calendar", alt: "calendar theme follow colours look schedule classes", tab: "interface", key: "Calendar" },
+        { label: "Mode", alt: "minimal normal bare bones light weak slow old computer low memory ram performance fast", tab: "system", key: "Mode" },
         { label: "Screen brightness", alt: "backlight display dim bright", tab: "system", key: "Display" },
         { label: "Automatic brightness", alt: "auto adaptive ambient light sensor", tab: "system", key: "Display" },
         { label: "Pixel shift", alt: "oled burn in care screen protect", tab: "system", key: "Screen care" },
@@ -197,10 +199,10 @@ Kit {
         dolphin_SettingsChangeTime: ["interface", "Motion", "Change time"], dolphin_SettingsEasingStyle: ["interface", "Motion", "Easing"], dolphin_TypeAnimationTime: ["interface", "Motion", "Typing speed"],
         dolphin_ScrollSpeed: ["interface", "Motion", "Scroll speed"], dolphin_Night: ["interface", "Night light", "Warm screen colours"], dolphin_NightStrength: ["interface", "Night light", "Strength"],
         system_PixelShift: ["system", "Screen care", "Pixel shift"], system_PixelShiftRadius: ["system", "Screen care", "Shift distance"], system_PixelShiftInterval: ["system", "Screen care", "Shift every"],
-        system_Animations: ["system", "Animations", "Animations"], system_AutoBrightness: ["system", "Display", "Automatic brightness"],
+        system_Mode: ["system", "Mode", "Mode"], system_Animations: ["system", "Animations", "Animations"], system_AutoBrightness: ["system", "Display", "Automatic brightness"],
         system_AutoBrightnessMin: ["system", "Display", "Darkest"], system_AutoBrightnessMax: ["system", "Display", "Brightest"],
         system_KeyboardLight: ["system", "Keyboard", "Keyboard backlight"], system_ChargeLimit: ["system", "Battery care", "Charge limit"], system_BatteryWarn: ["system", "Battery care", "Low battery warning"], system_BatteryWarnAt: ["system", "Battery care", "Warn at"],
-        catbar_Pinned: ["interface", "Bars", "Catbar stays open"], sidebar_Pinned: ["interface", "Bars", "Sidebar stays open"], poodlebar_Pinned: ["interface", "Bars", "Taskbar stays open"],
+        catbar_Pinned: ["interface", "Bars", "Catbar stays open"], sidebar_Pinned: ["interface", "Bars", "Sidebar stays open"], calendar_FollowTheme: ["interface", "Calendar", "Follows the theme"], poodlebar_Pinned: ["interface", "Bars", "Taskbar stays open"],
         hyprai_Show: ["ai", "Panda Hypr AI", "Enabled"], hyprai_Visualization: ["ai", "Panda Hypr AI", "Visualization"], hyprai_Chatter: ["ai", "Panda Hypr AI", "Talks by itself"], hyprai_Files: ["ai", "Panda Hypr AI", "Read Dolphin's files"],
         hyprai_Model: ["ai", "Panda Hypr AI", "Model"], hyprai_MaxTokens: ["ai", "Answers", "Answer length"], hyprai_Temperature: ["ai", "Answers", "Creativity"],
         hyprai_SimpleEnglish: ["ai", "Answers", "Short answers"], hyprai_Thinking: ["ai", "Answers", "Think before answering"], hyprai_MemoryLimit: ["ai", "Memory", "Memory limit"],
@@ -2527,6 +2529,13 @@ Kit {
             }
 
             Group {
+                key: "Calendar"
+                icon: "f133"
+                names: ["calendar_FollowTheme"]
+                Flip { label: "Follows the theme"; note: "Off gives the calendar its own black look. On uses the theme colours."; name: "calendar_FollowTheme" }
+            }
+
+            Group {
                 key: "Media Player"
                 icon: "f001"
                 Dial { label: "Violence"; note: "How hard the window reacts to beats and drops. It scales every beat effect at once."; name: "media_Violence"; low: 0; high: 4; step: 0.1; digits: 1; unit: "x" }
@@ -2634,6 +2643,19 @@ Kit {
 
         Pane {
             Timer { interval: 2000; repeat: true; running: true; triggeredOnStart: true; onTriggered: Hardware.refresh() }
+
+            Group {
+                key: "Mode"
+                icon: "f0e7"
+                names: ["system_Mode"]
+                RowLine {
+                    label: "Mode"
+                    name: "system_Mode"
+                    note: "Normal runs all of Dolphin. Minimal keeps only the catbar, the lock screen and the settings, with no animations, blur or video wallpaper. Use Minimal on a weak computer."
+                    Choice { options: [["Normal", "normal"], ["Minimal", "minimal"]]; value: String(root.cfg?.system_Mode ?? "normal").toLowerCase(); onChosen: v => root.set(["system_Mode"], v) }
+                }
+                Tx { visible: Config.lean; width: parent.width; wrapMode: Text.WordWrap; text: root.word("Minimal mode holds some settings off. They come back in Normal mode."); opacity: 0.55 }
+            }
 
             Group {
                 key: "Display"

@@ -28,7 +28,7 @@ Kit {
     readonly property var ready: live.filter(i => i.cmd !== "" && !apart.includes(i.id))
     readonly property string watch: ["widget_NetworkInterface", "dolphin_TextFont", "dolphin_IconFont", "dolphin_Background", "dolphin_Lockscreen", "dolphin_ThemeBackground",
         "greeter_Avatar", "lockscreen_Pam", "touchpad_Show", "widget_NetworkShow", "widget_BluetoothShow", "widget_BatteryShow", "widget_BrightnessShow",
-        "widget_KeyboardShow", "widget_NightShow", "widget_NotificationShow"].map(k => String(cfg?.[k])).join("|")
+        "widget_KeyboardShow", "widget_NightShow", "widget_NotificationShow", "system_Mode"].map(k => String(cfg?.[k])).join("|")
     property var issues: []
     property string crash: ""
     property var target: null

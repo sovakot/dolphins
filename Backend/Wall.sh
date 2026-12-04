@@ -108,9 +108,13 @@ case "$(printf %s "$p" | tr '[:upper:]' '[:lower:]')" in
         if [ "$MODE" != settle ] && [ -f "$f" ]; then
             fade "$(tone "$f")"
             [ "$MODE" = quick ] && exit
-            [ "$TYPE" = none ] || sleep "$TIME"
+            [ "$TYPE" = none ] || [ "$DOLPHIN_STILL" = 1 ] || sleep "$TIME"
         fi
-        setsid -f mpvpaper -p -l background -o "no-audio --loop-file=inf --hwdec=auto --panscan=1.0 --saturation=$(awk "BEGIN { printf \"%d\", $SAT * 100 }")" "*" "$p" >/dev/null 2>&1
+        if [ "$DOLPHIN_STILL" = 1 ]; then
+            [ "$MODE" = settle ] && [ -f "$f" ] && fade "$(tone "$f")"
+        else
+            setsid -f mpvpaper -p -l background -o "no-audio --loop-file=inf --hwdec=auto --panscan=1.0 --saturation=$(awk "BEGIN { printf \"%d\", $SAT * 100 }")" "*" "$p" >/dev/null 2>&1
+        fi
         ffmpeg -v error -nostdin -y -ss 1 -i "$p" -frames:v 1 "$RUN/dolphin-wall.png" >/dev/null 2>&1 && pal "$RUN/dolphin-wall.png"
         ;;
     *)
