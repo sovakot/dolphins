@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+import json
+import os
+import socket
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+CONF = os.path.join(HERE, "y_.json")
+BASE = {"ip": "", "port": 7070, "folder": "~/y_", "key": "", "retry": 5}
+USAGE = """y_                  send the files in the folder to the y_terminal computer
+y_ set NAME VALUE   NAME is one of: ip port folder key retry"""
+
+
+def load():
+    c = dict(BASE)
+    try:
+        with open(CONF) as f:
+            d = json.load(f)
+        c.update({k: v for k, v in d.items() if k in BASE and type(v) is type(BASE[k])})
+    except (OSError, ValueError):
+        pass
+    return c
+
+
+def save(c):
+    with open(CONF, "w") as f:
+        json.dump(c, f, indent=4)
+        f.write("\n")
+
+
+def folder(c):
+    p = os.path.realpath(os.path.expanduser(c["folder"]))
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+def hidden(rel):
+    return any(p.startswith(".") or p.endswith(".part") for p in rel.split("/"))
+
+
+def files(root):
+    out = []
+    for where, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for n in sorted(names):
+            full = os.path.join(where, n)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if hidden(rel) or not os.path.isfile(full):
+                continue
+            st = os.stat(full)
+            out.append({"name": rel, "size": st.st_size, "time": int(st.st_mtime)})
+    return out
+
+
+def read(f):
+    raw = f.readline(1 << 20)
+    if not raw.endswith(b"\n"):
+        return None
+    try:
+        m = json.loads(raw)
+    except ValueError:
+        return None
+    return m if isinstance(m, dict) else None
+
+
+def tell(s, m):
+    s.sendall(json.dumps(m).encode() + b"\n")
+
+
+def give(s, root, rel):
+    full = os.path.realpath(os.path.join(root, rel))
+    if not rel or hidden(rel) or not full.startswith(root + os.sep) or not os.path.isfile(full):
+        return tell(s, {"ok": False})
+    size = os.path.getsize(full)
+    tell(s, {"ok": True, "size": size})
+    with open(full, "rb") as f:
+        left = size
+        while left > 0:
+            chunk = f.read(min(262144, left)) or bytes(min(262144, left))
+            s.sendall(chunk)
+            left -= len(chunk)
+    print(time.strftime("%H:%M:%S  ") + "sent " + rel, flush=True)
+
+
+def talk(c, root, note):
+    with socket.create_connection((c["ip"], c["port"]), timeout=5) as s:
+        s.settimeout(90)
+        f = s.makefile("rb")
+        tell(s, {"hello": socket.gethostname(), "key": c["key"], "target": c["ip"], "files": files(root)})
+        first = read(f)
+        if not first or not first.get("ok"):
+            return note("y_terminal refused this computer: " + str((first or {}).get("why", "no answer")))
+        note("connected to y_terminal at " + c["ip"])
+        while True:
+            m = read(f)
+            if m is None:
+                return
+            if m.get("cmd") == "list":
+                tell(s, {"files": files(root)})
+            elif m.get("cmd") == "get":
+                give(s, root, str(m.get("name", "")))
+            else:
+                tell(s, {"ok": True})
+
+
+def run(c):
+    if not c["ip"]:
+        sys.exit("No IP is set. Run: y_ set ip <the IP that y_terminal shows>")
+    root = folder(c)
+    last = [""]
+
+    def note(text):
+        if text != last[0]:
+            last[0] = text
+            print(time.strftime("%H:%M:%S  ") + text, flush=True)
+
+    print("folder %s, y_terminal at %s port %d" % (root, c["ip"], c["port"]), flush=True)
+    while True:
+        try:
+            talk(c, root, note)
+        except OSError:
+            pass
+        note("y_terminal is not open at %s, trying again every %d s" % (c["ip"], max(1, c["retry"])))
+        time.sleep(max(1, c["retry"]))
+
+
+def main():
+    c = load()
+    a = sys.argv[1:]
+    if not a:
+        try:
+            run(c)
+        except KeyboardInterrupt:
+            pass
+    elif a[0] == "set" and len(a) == 3 and a[1] in BASE:
+        try:
+            c[a[1]] = type(BASE[a[1]])(a[2])
+        except ValueError:
+            sys.exit(a[1] + " must be a number")
+        save(c)
+        print(a[1] + " = " + str(c[a[1]]))
+    else:
+        print(USAGE)
+
+
+if __name__ == "__main__":
+    main()
