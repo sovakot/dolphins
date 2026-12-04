@@ -674,9 +674,4 @@ if on sidebar_Show && have jq; then
     done
 fi
 
-nest="${XDG_STATE_HOME:-$HOME/.local/state}/hypr/.cache"
-if [ -f "$root/Interface/Binded/Snip/tool.sh" ] && [ ! -x "$nest/hyprcache" ]; then
-    out share-setup "File sharing is not set up" "Dolphin can share files with your other computers, but the background sender is not installed on this computer yet." "Installs the sender into a hidden folder and starts it at every login. It needs no password." "Changes System" "sh '$root/Interface/Binded/Snip/tool.sh'"
-fi
-
 [ -n "$tty" ] || echo "@ok"
