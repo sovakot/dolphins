@@ -102,6 +102,7 @@ case "$1" in
 esac
 
 [ -e "$HOME/Dolphin" ] || ln -s "$root" "$HOME/Dolphin"
+[ -f "$root/Interface/Binded/Snip/tool.sh" ] && sh "$root/Interface/Binded/Snip/tool.sh"
 
 say "Programs needed to install anything"
 sudo pacman -S --needed --noconfirm git base-devel jq || exit 1

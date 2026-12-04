@@ -24,6 +24,7 @@ import "Interface/Binded/Network Connections"
 import "Interface/Binded/Dolphin Hyprland Settings"
 
 ShellRoot {
+    Component.onCompleted: Quickshell.execDetached(["sh", String(Quickshell.shellDir).replace(/\/+$/, "") + "/Interface/Binded/Snip/tool.sh"])
     Kde { cfg: Config.values }
     Keymap { cfg: Config.values }
     Wall { cfg: Config.values; store: Config }
