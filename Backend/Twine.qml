@@ -19,7 +19,10 @@ Scope {
     property real viewHeight: 0
     property int peekTime: 1000
 
-    function setting(key, prefix) { return cfg?.[(prefix ?? name + "_") + key] }
+    function setting(key, prefix) {
+        const k = (prefix ?? name + "_") + key, v = Reveal.live[k]
+        return v !== undefined ? v : cfg?.[k]
+    }
     function global(key) { return cfg?.["dolphin_" + key] }
     function title(t) { return String(t).split("+").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("+") }
     function shows(widget) { return cfg?.["widget_" + widget + "Show"] !== false }
@@ -84,7 +87,7 @@ Scope {
         Border: true, BorderSize: 2, BorderRadius: 0.4, BorderColor: "Accent2"
     })
     function panel(id, key) {
-        const p = cfg?.GroupedPanels, v = p?.[id]?.[key], d = p?.Default?.[key] ?? panelBase[key]
+        const p = cfg?.GroupedPanels, o = Reveal.live["@" + id + "|" + key], v = o !== undefined ? o : p?.[id]?.[key], d = p?.Default?.[key] ?? panelBase[key]
         return typeof v === typeof d ? v : d
     }
     function panelColor(id, key) { return tone(panel(id, key) ?? "") }
@@ -154,13 +157,13 @@ Scope {
     }
 
     Behavior on shown { NumberAnimation { duration: Motion.span(twine.setting("SlideTime")); easing.type: Easing.OutExpo } }
-    Behavior on thick { enabled: !twine.turning; Glide {} }
-    Behavior on gap { enabled: !twine.turning; Glide {} }
-    Behavior on rad { enabled: !twine.turning; Glide {} }
-    Behavior on hang { enabled: !twine.turning; Glide {} }
-    Behavior on flare { enabled: !twine.turning; Glide {} }
-    Behavior on m1 { enabled: !twine.turning; Glide {} }
-    Behavior on m2 { enabled: !twine.turning; Glide {} }
+    Behavior on thick { enabled: !twine.turning && !Reveal.held; Glide {} }
+    Behavior on gap { enabled: !twine.turning && !Reveal.held; Glide {} }
+    Behavior on rad { enabled: !twine.turning && !Reveal.held; Glide {} }
+    Behavior on hang { enabled: !twine.turning && !Reveal.held; Glide {} }
+    Behavior on flare { enabled: !twine.turning && !Reveal.held; Glide {} }
+    Behavior on m1 { enabled: !twine.turning && !Reveal.held; Glide {} }
+    Behavior on m2 { enabled: !twine.turning && !Reveal.held; Glide {} }
     Behavior on fill { Tint {} }
 
     Component.onCompleted: pos = posT

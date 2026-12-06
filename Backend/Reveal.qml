@@ -19,8 +19,19 @@ Singleton {
     readonly property int pause: still ? 150 : Math.round(Math.max(0, Number(Config.values.lockscreen_UnlockDuration ?? 1) || 0) * 1000) + 250
     readonly property int fade: Motion.span(Math.max(0, Number(Config.values.dolphin_UnlockFade ?? 600) || 0))
 
+    property var live: ({})
+    property bool held: false
+
     signal inspect(string key)
     signal player()
+    signal stage(string name, bool on)
+
+    function hold(key, value) {
+        const next = Object.assign({}, live)
+        next[key] = value
+        live = next
+    }
+    function drop() { if (Object.keys(live).length) live = ({}) }
 
     function gate(locked) {
         shut = locked

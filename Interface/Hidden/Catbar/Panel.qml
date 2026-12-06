@@ -175,9 +175,9 @@ Item {
     Behavior on cText { enabled: panel.open; Tint {} }
     Behavior on cActive { enabled: panel.open; Tint {} }
     Behavior on cInactive { enabled: panel.open; Tint {} }
-    Behavior on unit { enabled: panel.open; Glide {} }
-    Behavior on boxWidth { enabled: panel.open; Glide {} }
-    Behavior on boxHeight { enabled: panel.open; Glide {} }
+    Behavior on unit { enabled: panel.open && !Reveal.held; Glide {} }
+    Behavior on boxWidth { enabled: panel.open && !Reveal.held; Glide {} }
+    Behavior on boxHeight { enabled: panel.open && !Reveal.held; Glide {} }
     onOpenChanged: if (open) keys.forceActiveFocus()
     Behavior on slide { enabled: !panel.jump; NumberAnimation { duration: Motion.span(panel.look.glide); easing.type: Easing.OutCubic } }
     Behavior on shown { NumberAnimation { duration: Motion.span(panel.v("SlideTime")); easing.type: Easing.OutCubic } }

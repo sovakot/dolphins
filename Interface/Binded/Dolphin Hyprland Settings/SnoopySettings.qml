@@ -86,7 +86,7 @@ Kit {
         "ffmpeg -v error -y -i \"$1\" -frames:v 1 -vf \"crop=w='min(iw\\,ih)/$4':h='min(iw\\,ih)/$4':x='iw/2-(0.5+($5))*min(iw\\,ih)/$4':y='ih/2-(0.5+($6))*min(iw\\,ih)/$4',scale=256:256,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(128-hypot(X-127.5\\,Y-127.5)\\,0\\,1)'\" \"$3\" </dev/null && echo made"
     ].join("\n")
     readonly property string editor: String(cfg?.dolphin_EditorDefault ?? "codium").trim()
-    readonly property var moduleNames: ({ updater: "Updater", ai: "AI", manager: "Snoopy Manager", connections: "Network Connections", touchpad: "Touchpad gestures", windowview: "Window view", lockscreen: "Lock screen", editor: "Editor", desktop: "Desktop widgets", snip: "Screenshot tool", media: "Media Player", cheatsheet: "Cheat sheet", poodlebar: "Poodlebar", sidebar: "Sidebar", session: "Session menu", hyprai: "Panda Hypr AI" })
+    readonly property var moduleNames: ({ updater: "Updater", ai: "AI", manager: "Snoopy Manager", connections: "Network Connections", share: "File Sharing", touchpad: "Touchpad gestures", windowview: "Window view", lockscreen: "Lock screen", editor: "Editor", desktop: "Desktop widgets", snip: "Screenshot tool", media: "Media Player", cheatsheet: "Cheat sheet", poodlebar: "Poodlebar", sidebar: "Sidebar", session: "Session menu", hyprai: "Panda Hypr AI" })
     readonly property string thumbDir: (Quickshell.env("XDG_CACHE_HOME") || house + "/.cache") + "/dolphin/thumbs"
     readonly property string thumbScript: [
         "c=\"$1\"; w=\"$2\"; shift 2; mkdir -p \"$c\"",
@@ -207,6 +207,12 @@ Kit {
         hyprai_Model: ["ai", "Panda Hypr AI", "Model"], hyprai_MaxTokens: ["ai", "Answers", "Answer length"], hyprai_Temperature: ["ai", "Answers", "Creativity"],
         hyprai_SimpleEnglish: ["ai", "Answers", "Short answers"], hyprai_Thinking: ["ai", "Answers", "Think before answering"], hyprai_MemoryLimit: ["ai", "Memory", "Memory limit"],
         hyprai_Unload: ["ai", "Memory", "Keep loaded after closing"], hyprai_GpuLayers: ["ai", "Memory", "Use the graphics card"],
+        share_FollowTheme: ["interface", "File Sharing", "Follows the theme"], share_Inverted: ["interface", "File Sharing", "Inverted"], share_Folder: ["interface", "File Sharing", "Start folder"], share_Root: ["interface", "File Sharing", "Shared folder"],
+        share_Hidden: ["interface", "File Sharing", "Hidden files"], share_Overwrite: ["interface", "File Sharing", "Replace files"], share_Name: ["interface", "File Sharing", "Computer name"], share_Port: ["interface", "File Sharing", "Port"],
+        connections_FollowTheme: ["interface", "Network Connections", "Follows the theme"], connections_Inverted: ["interface", "Network Connections", "Inverted"], connections_Graph: ["interface", "Network Connections", "Traffic graph"], connections_Interval: ["interface", "Network Connections", "Read every"],
+        updater_AutoFix: ["interface", "Updater", "Fix settings by itself"], updater_AutoSetup: ["interface", "Updater", "Set up a new computer"], updater_Notify: ["interface", "Updater", "Tell me what it changed"], updater_Corner: ["interface", "Updater", "Corner"],
+        updater_Interval: ["interface", "Updater", "Check every"], updater_IconSize: ["interface", "Updater", "Badge size"], snip_ScreenFolder: ["interface", "Screenshot", "Save folder"], snip_ScreenCopy: ["interface", "Screenshot", "Copy it too"], snip_ScreenNotify: ["interface", "Screenshot", "Tell me when it is saved"],
+        editor_Step: ["editor", "Editor", "Step"], editor_Magnet: ["editor", "Editor", "Magnet"], editor_Readout: ["editor", "Editor", "Show sizes"],
         dolphin_Preset: ["style", "Profile", "Setting presets"], desktop_Inverted: ["style", "Desktop widgets", "Inverted"], desktop_Contrast: ["style", "Desktop widgets", "Contrast"], snip_Smart: ["interface", "Screenshot", "Smart selection"], snip_Content: ["interface", "Screenshot", "Find pictures and boxes"], snip_Guides: ["interface", "Screenshot", "Guide lines"], snip_Labels: ["interface", "Screenshot", "Name and size"], desktop_ContrastStrength: ["style", "Desktop widgets", "Contrast strength"],
         media_Violence: ["interface", "Media Player", "Violence"], media_Sensitivity: ["interface", "Media Player", "Drop sensitivity"], media_BackdropBlur: ["interface", "Media Player", "Background clarity"], media_BackdropOpacity: ["interface", "Media Player", "Background strength"], widget_MediaBackdrop: ["interface", "Media Player", "Cover in the catbar panel"], media_Tempo: ["interface", "Media Player", "Tempo spin"], media_Gain: ["interface", "Media Player", "Bar height"], media_Sync: ["interface", "Media Player", "Beat timing"],
         media_FloorStyle: ["interface", "Media Player", "Bar style"], media_ThemeStrength: ["interface", "Media Player", "Tint strength"], media_Mini: ["interface", "Media Player", "Mini player"],
@@ -884,7 +890,7 @@ Kit {
         const p = item.mapToItem(null, 0, 0)
         pick = { x: p.x, y: p.y, h: item.height, value: value, alpha: alpha, done: done }
     }
-    function browseFor(label, dir, exts, done) { browse = { title: label, dir: dir, exts: exts, done: done } }
+    function browseFor(label, dir, exts, done, folder) { browse = { title: label, dir: String(dir).replace(/\/+$/, "") || house, exts: exts, done: done, folder: folder === true } }
     function paint(item, path, value, alpha) {
         const opts = colorKeys.map(k => ({ text: k, value: k, tint: col(k) })).concat([{ text: word("Custom") + "\u2026", value: "#" }])
         openMenu(item, opts, String(value), false, v => {
@@ -1132,6 +1138,11 @@ Kit {
     Connections {
         target: Reveal
         function onInspect(key) { root.look(key) }
+        function onStage(name, on) {
+            if (name !== "settings" || !root.s("settings_Show")) return
+            if (on && !root.open) { root.tab = root.startTab(); root.show("right") }
+            else if (!on && root.open) root.open = false
+        }
     }
     FileView {
         path: root.open ? root.contextFile : ""
@@ -2003,7 +2014,9 @@ Kit {
                     Push { text: root.word(Reveal.editor ? "Close" : "Open"); code: "f044"; lit: Reveal.editor; onClicked: Reveal.editor = !Reveal.editor }
                 }
                 Flip { label: "Enabled"; note: "Lets the editor open"; name: "editor_Show" }
-                Dial { label: "Snap"; note: "Widgets move in steps of this many bar heights"; name: "editor_Snap"; low: 0.01; high: 1; step: 0.01; digits: 2 }
+                Dial { label: "Step"; note: "How many pixels a thing moves or grows for each step while you drag it or press an arrow key. The editor shows how many steps it moved."; name: "editor_Step"; low: 1; high: 50; step: 1; first: 1; unit: " px" }
+                Flip { label: "Magnet"; note: "Pulls a dragged widget to the middle of the bar when it is near"; name: "editor_Magnet" }
+                Flip { label: "Show sizes"; note: "Shows the position, the size and the step count next to the thing you move"; name: "editor_Readout"; first: true }
             }
         }
     }
@@ -2577,6 +2590,108 @@ Kit {
                 Flip { visible: root.cfg?.snip_Smart !== false; label: "Find pictures and boxes"; note: "Also looks inside windows for pictures, cards and panels. Off finds whole windows only."; name: "snip_Content" }
                 Flip { label: "Guide lines"; note: "Thin lines through the pointer that help line up a selection"; name: "snip_Guides" }
                 Flip { label: "Name and size"; note: "Shows what is selected and its size in pixels next to the selection"; name: "snip_Labels" }
+                RowLine {
+                    label: "Save folder"
+                    note: "Super + Print saves a picture of the whole screen in this folder"
+                    name: "snip_ScreenFolder"
+                    Entry {
+                        id: shotEntry
+                        implicitWidth: Math.round(root.px * 18)
+                        value: String(root.cfg?.snip_ScreenFolder ?? "")
+                        onCommit: t => { if (t.trim()) root.set(["snip_ScreenFolder"], t.trim()); else shotEntry.fail() }
+                    }
+                    Push { text: root.word("Browse"); code: "f07c"; onClicked: root.browseFor(root.word("Choose a folder"), root.abs(String(root.cfg?.snip_ScreenFolder ?? "")), [], f => root.set(["snip_ScreenFolder"], root.rel(f)), true) }
+                }
+                Flip { label: "Copy it too"; note: "Also puts the Super + Print picture on the clipboard"; name: "snip_ScreenCopy"; first: true }
+                Flip { label: "Tell me when it is saved"; note: "Shows a notification with the name of the file"; name: "snip_ScreenNotify"; first: true }
+            }
+
+            Group {
+                key: "File Sharing"
+                icon: "f1e0"
+                names: ["share_FollowTheme", "share_Inverted", "share_Folder", "share_Root", "share_Hidden", "share_Overwrite", "share_Name", "share_Port"]
+                RowLine {
+                    label: "Open File Sharing"
+                    note: "Copies files between your computers. Super + Shift + Z also opens it. Add a computer there with the code that the other computer shows."
+                    Push { text: root.word("Open"); code: "f1e0"; onClicked: Reveal.stage("share", true) }
+                }
+                Flip { label: "Follows the theme"; note: "Off gives File Sharing its own black and white look. On uses the theme colours."; name: "share_FollowTheme" }
+                Flip { label: "Inverted"; note: "Swaps black and white, or the light and dark theme colours"; name: "share_Inverted" }
+                RowLine {
+                    label: "Start folder"
+                    note: "The folder on this computer that File Sharing shows first"
+                    name: "share_Folder"
+                    Entry {
+                        id: shareFolder
+                        implicitWidth: Math.round(root.px * 18)
+                        value: String(root.cfg?.share_Folder ?? "")
+                        onCommit: t => { if (t.trim()) root.set(["share_Folder"], t.trim()); else shareFolder.fail() }
+                    }
+                    Push { text: root.word("Browse"); code: "f07c"; onClicked: root.browseFor(root.word("Choose a folder"), root.abs(String(root.cfg?.share_Folder ?? "")), [], f => root.set(["share_Folder"], root.rel(f)), true) }
+                }
+                RowLine {
+                    label: "Shared folder"
+                    note: "The other computers can see and change only this folder and the folders inside it"
+                    name: "share_Root"
+                    Entry {
+                        id: shareRoot
+                        implicitWidth: Math.round(root.px * 18)
+                        value: String(root.cfg?.share_Root ?? "")
+                        onCommit: t => { if (t.trim()) root.set(["share_Root"], t.trim()); else shareRoot.fail() }
+                    }
+                    Push { text: root.word("Browse"); code: "f07c"; onClicked: root.browseFor(root.word("Choose a folder"), root.abs(String(root.cfg?.share_Root ?? "")), [], f => root.set(["share_Root"], root.rel(f)), true) }
+                }
+                Flip { label: "Hidden files"; note: "Also shows and shares files and folders whose name starts with a dot"; name: "share_Hidden" }
+                Flip { label: "Replace files"; note: "Off keeps both files and adds a number to the new name. On replaces a file that has the same name."; name: "share_Overwrite" }
+                RowLine {
+                    label: "Computer name"
+                    note: "The name that the other computers show for this computer. Empty uses the name of this computer."
+                    name: "share_Name"
+                    Entry { value: String(root.cfg?.share_Name ?? ""); onCommit: t => root.set(["share_Name"], t.trim()) }
+                }
+                RowLine {
+                    label: "Port"
+                    note: "The network port of File Sharing. All your computers must use the same number."
+                    name: "share_Port"
+                    Entry {
+                        id: sharePort
+                        implicitWidth: Math.round(root.px * 7)
+                        value: String(root.cfg?.share_Port ?? 47800)
+                        onCommit: t => { const n = Math.round(Number(t)); if (n >= 1024 && n <= 65535) root.set(["share_Port"], n); else sharePort.fail() }
+                    }
+                }
+            }
+
+            Group {
+                key: "Network Connections"
+                icon: "f0e8"
+                names: ["connections_FollowTheme", "connections_Inverted", "connections_Graph", "connections_Interval"]
+                Flip { label: "Follows the theme"; note: "Off gives Network Connections its own black and white look. On uses the theme colours."; name: "connections_FollowTheme" }
+                Flip { label: "Inverted"; note: "Swaps black and white, or the light and dark theme colours"; name: "connections_Inverted" }
+                Flip { label: "Traffic graph"; note: "Shows the download and upload lines at the top of the window"; name: "connections_Graph"; first: true }
+                Dial { label: "Read every"; note: "How often the window reads the connections again"; name: "connections_Interval"; low: 500; high: 10000; step: 500; first: 2500; times: 0.001; digits: 1; unit: " s" }
+            }
+
+            Group {
+                key: "Updater"
+                icon: "f021"
+                names: ["updater_AutoFix", "updater_AutoSetup", "updater_Notify", "updater_Corner", "updater_Interval", "updater_IconSize"]
+                RowLine {
+                    label: "Open the Updater"
+                    note: "Looks for problems now and shows the list"
+                    Push { text: root.word("Open"); code: "f021"; onClicked: Reveal.stage("updater", true) }
+                }
+                Flip { label: "Fix settings by itself"; note: "Settings that do not fit this computer are changed without a question, one time for each problem. Fixes that need your password still ask."; name: "updater_AutoFix"; first: true }
+                Flip { label: "Set up a new computer"; note: "On a computer that Dolphin has not seen before, the Updater opens by itself. One Confirm installs the drivers and programs and applies every fix."; name: "updater_AutoSetup"; first: true }
+                Flip { label: "Tell me what it changed"; note: "Shows a notification after an automatic fix"; name: "updater_Notify"; first: true }
+                RowLine {
+                    label: "Corner"
+                    note: "The screen corner of the badge and the list"
+                    name: "updater_Corner"
+                    Choice { options: [["Top left", "top-left"], ["Top right", "top-right"], ["Bottom left", "bottom-left"], ["Bottom right", "bottom-right"]]; value: String(root.cfg?.updater_Corner ?? "bottom-right"); onChosen: v => root.set(["updater_Corner"], v) }
+                }
+                Dial { label: "Check every"; note: "How often the Updater looks for problems by itself. 0 checks only when Dolphin starts."; name: "updater_Interval"; low: 0; high: 120; step: 5; unit: " min" }
+                Dial { label: "Badge size"; note: "Size of the round badge, as a part of the screen height"; name: "updater_IconSize"; low: 0.01; high: 0.05; step: 0.001; first: 0.022; digits: 3 }
             }
 
             Group {
@@ -3454,6 +3569,7 @@ Kit {
                                 showDirsFirst: true
                                 caseSensitive: false
                                 nameFilters: (root.browse ? root.browse.exts : []).map(e => "*." + e)
+                                showFiles: !(root.browse && root.browse.folder)
                             }
 
                             Row {
@@ -3466,6 +3582,7 @@ Kit {
                                 Push { code: "f062"; visible: bl.dir.lastIndexOf("/") > 0; onClicked: bl.dir = bl.dir.replace(/\/[^\/]+$/, "") }
                                 Tx { anchors.verticalCenter: parent.verticalCenter; text: root.browse ? root.browse.title : ""; font.pixelSize: root.px + 2; font.bold: true }
                                 Tx { anchors.verticalCenter: parent.verticalCenter; text: root.rel(bl.dir); opacity: 0.5 }
+                                Push { visible: !!root.browse && root.browse.folder; text: root.word("Use this folder"); code: "f00c"; lit: true; onClicked: bl.choose(bl.dir) }
                             }
 
                             GridView {
@@ -3536,7 +3653,7 @@ Kit {
                                 }
                             }
                             Scroller { view: grid }
-                            Tx { anchors.centerIn: grid; visible: grid.count === 0; text: root.word("Nothing to pick in this folder"); opacity: 0.5 }
+                            Tx { anchors.centerIn: grid; visible: grid.count === 0; text: root.word(root.browse && root.browse.folder ? "No folders in this folder" : "Nothing to pick in this folder"); opacity: 0.5 }
                         }
                     }
                 }

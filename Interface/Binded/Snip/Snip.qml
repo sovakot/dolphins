@@ -11,7 +11,8 @@ Kit {
     base: ({
         snip_Show: true, snip_Icon: "scissors", snip_IconScale: 1.6, snip_IconAngle: 0, snip_IconColor: "Text", snip_IconRim: true, snip_Dim: 0.4, snip_DimColor: "#000000",
         snip_BorderColor: "Active", snip_BorderSize: 2, snip_Radius: 6, snip_Size: true, snip_Folder: "", snip_Delay: 80,
-        snip_Smart: true, snip_Content: true, snip_SmartMin: 48, snip_Detail: 0.5, snip_Edge: 6, snip_Guides: true, snip_Labels: true, snip_Wait: 500
+        snip_Smart: true, snip_Content: true, snip_SmartMin: 48, snip_Detail: 0.5, snip_Edge: 6, snip_Guides: true, snip_Labels: true, snip_Wait: 500,
+        snip_ScreenFolder: "~/Pictures/Screenshots", snip_ScreenName: "Screenshot_%F_%H-%M-%S", snip_ScreenCopy: true, snip_ScreenNotify: true
     })
 
     property bool open: false
@@ -26,9 +27,21 @@ Kit {
     readonly property string sign: Art.has(mark) ? mark : glyph(mark)
     readonly property color ink: col(s("snip_IconColor"))
     readonly property color rim: 0.299 * ink.r + 0.587 * ink.g + 0.114 * ink.b > 0.5 ? "#000000" : "#ffffff"
-    readonly property string folder: {
-        const f = String(s("snip_Folder")).trim().replace(/\/+$/, "")
+    readonly property string folder: place(s("snip_Folder"))
+
+    function place(v) {
+        const f = String(v).trim().replace(/\/+$/, "")
         return f === "" || f.startsWith("/") ? f : String(Quickshell.env("HOME") ?? "") + "/" + f.replace(/^~?\/*/, "")
+    }
+    function whole() {
+        if (!s("snip_Show") || full.running || open || seeking) return
+        full.command = ["sh", "-c", "mkdir -p \"$1\" && f=\"$1/$(date +\"$2\").png\" && grim ${3:+-o \"$3\"} \"$f\" && printf '%s\\n' \"$f\" && { [ \"$4\" != 1 ] || wl-copy --type image/png < \"$f\" >/dev/null 2>&1; }",
+            "snip", place(s("snip_ScreenFolder")) || place("~/Pictures/Screenshots"), String(s("snip_ScreenName")) || "Screenshot_%F_%H-%M-%S", String(monitor?.name ?? ""), s("snip_ScreenCopy") ? "1" : "0"]
+        full.running = true
+    }
+    function wrote(file) {
+        if (file === "") Quickshell.execDetached(["notify-send", "-a", "Dolphin", "-u", "critical", word("The screenshot was not saved"), word("Set another folder in Snoopy Settings, Interface, Screenshot")])
+        else if (s("snip_ScreenNotify")) Quickshell.execDetached(["notify-send", "-a", "Dolphin", "-i", file, word("Screenshot saved"), file])
     }
 
     function toggle() {
@@ -94,10 +107,17 @@ Kit {
         onExited: root.begin()
     }
 
+    Process {
+        id: full
+        stdout: StdioCollector { onStreamFinished: root.wrote(text.trim()) }
+    }
+
     GlobalShortcut { appid: "snip"; name: "toggle"; onPressed: root.toggle() }
+    GlobalShortcut { appid: "snip"; name: "screen"; onPressed: root.whole() }
     IpcHandler {
         target: "snip"
         function toggle(): void { root.toggle() }
+        function screen(): void { root.whole() }
     }
 
     LazyLoader {

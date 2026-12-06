@@ -12,9 +12,10 @@ Kit {
     required property var panel
 
     base: ({
-        updater_Show: true, updater_Icon: "f233", updater_IconSize: 0.022, updater_TextSize: 13,
-        updater_Width: 0.26, updater_Height: 0.5, updater_Color: "#000000", updater_TextColor: "#ffffff", updater_AlertColor: "#ff3b3b", updater_HoverColor: "Active", updater_HoverTime: 1000, updater_Margin: 8,
-        updater_FixWidth: 0.32, updater_ChangeColor: "#00ff00",
+        updater_Show: true, updater_Corner: "bottom-right", updater_IconSize: 0.022, updater_TextSize: 13,
+        updater_Width: 0.26, updater_Height: 0.5, updater_MinWidth: 30, updater_MinHeight: 22, updater_Color: "#000000", updater_TextColor: "#ffffff", updater_AlertColor: "#ff3b3b",
+        updater_HoverColor: "#ffffff", updater_HoverFill: "#000000", updater_HoverBorder: "#ffffff", updater_HoverTime: 120, updater_Margin: 8,
+        updater_FixWidth: 0.32, updater_ChangeColor: "#00ff00", updater_AutoFix: true, updater_AutoSetup: true, updater_Notify: true, updater_Fixed: [],
         updater_Delay: 3000, updater_Interval: 0, updater_Ignored: [], updater_Carry: ["kitty", "rofi", "hypr/hypridle.conf"], updater_SplashTheme: "custom", updater_SplashOnShutdown: false, updater_Terminal: "kitty -e"
     })
 
@@ -39,8 +40,12 @@ Kit {
     property string wide: ""
     property int sel: 0
     property int over: -1
+    property bool fresh: false
+    property bool greet: false
+    property var tried: []
 
     onWatchChanged: if (checked) soon.restart()
+    onFreshChanged: if (fresh && checked) heal()
     onOpenChanged: { over = -1; keyed = false; target = null; if (open) check() }
 
     function check() { if (!scan.running) scan.running = true }
@@ -55,7 +60,39 @@ Kit {
         const keep = ignored.filter(id => all.some(i => i.id === id))
         if (keep.length !== ignored.length) save("updater_Ignored", keep)
         if (sel >= live.length) sel = Math.max(0, live.length - 1)
-        if (target && !live.some(i => i.id === target.id)) target = null
+        if (target && target.id !== "@all" && !live.some(i => i.id === target.id)) target = null
+        heal()
+    }
+    function pair(i) {
+        const at = i.cmd.indexOf("="), raw = i.cmd.slice(at + 1)
+        let v = raw
+        try { v = JSON.parse(raw) } catch (e) {}
+        return [i.cmd.slice(4, at), v]
+    }
+    function heal() {
+        const done = fresh ? [] : s("updater_Fixed")
+        const quick = s("updater_AutoFix") ? live.filter(i => i.cmd.startsWith("set:") && !done.includes(i.id) && !tried.includes(i.id)) : []
+        if (quick.length) {
+            tried = tried.concat(quick.map(i => i.id))
+            for (const i of quick) { const kv = pair(i); save(kv[0], kv[1]) }
+            save("updater_Fixed", done.concat(quick.map(i => i.id)))
+            if (s("updater_Notify")) Quickshell.execDetached(["notify-send", "-a", "Dolphin", word("Settings changed to fit this computer") + ": " + quick.length, quick.map(i => "· " + i.title).join("\n")])
+            soon.restart()
+            return
+        }
+        if (greet && open) {
+            greet = false
+            if (ready.length) mendAll(true)
+            return
+        }
+        if (!fresh) return
+        fresh = false
+        if (s("updater_Fixed").length) save("updater_Fixed", [])
+        Quickshell.execDetached(["sh", "-c", "cat /etc/machine-id > \"$1\"", "census", home + "/Data/Dynamic/machine"])
+        if (!s("updater_AutoSetup") || !ready.length) return
+        if (open) { mendAll(true); return }
+        greet = true
+        open = true
     }
     function ignore(id) { if (!ignored.includes(id)) save("updater_Ignored", ignored.concat([id])) }
     function ignoreAll() {
@@ -65,10 +102,8 @@ Kit {
     function fix(i) {
         if (!i || !i.cmd || act.running) return
         if (i.cmd.startsWith("set:")) {
-            const at = i.cmd.indexOf("="), raw = i.cmd.slice(at + 1)
-            let v = raw
-            try { v = JSON.parse(raw) } catch (e) {}
-            save(i.cmd.slice(4, at), v)
+            const kv = pair(i)
+            save(kv[0], kv[1])
             soon.restart()
             return
         }
@@ -82,10 +117,10 @@ Kit {
     }
     function flip(id) { wide = wide === id ? "" : id }
     function mend(i) { if (i) { pick = 0; target = i } }
-    function mendAll() {
+    function mendAll(first) {
         if (!ready.length) return
         const q = t => "'" + String(t).replace(/'/g, "'\\''") + "'"
-        mend({ id: "@all", title: word("Fix all") + " (" + ready.length + ")", detail: ready.map(i => "- " + i.title).join("\n"),
+        mend({ id: "@all", title: word(first === true ? "Set up this computer" : "Fix all") + " (" + ready.length + ")", detail: ready.map(i => "- " + i.title).join("\n"),
             steps: "Opens a terminal and applies every fix in this list, one after another. It asks for your password once.", tag: "Changes System",
             cmd: "term:sh " + q(home + "/Install.sh") + " fix " + ignored.map(q).join(" ") })
     }
@@ -97,6 +132,10 @@ Kit {
     }
 
     GlobalShortcut { appid: "updater"; name: "toggle"; onPressed: root.open = !root.open }
+    Connections {
+        target: Reveal
+        function onStage(name, on) { if (name === "updater") root.open = on }
+    }
 
     IpcHandler {
         target: "updater"
@@ -112,6 +151,12 @@ Kit {
         }
     }
     Process { id: act; onExited: root.check() }
+    Process {
+        id: census
+        running: true
+        command: ["sh", "-c", "a=$(cat /etc/machine-id 2>/dev/null); b=$(cat \"$1\" 2>/dev/null); [ -n \"$a\" ] && [ \"$a\" != \"$b\" ] && echo new; true", "census", root.home + "/Data/Dynamic/machine"]
+        stdout: StdioCollector { onStreamFinished: root.fresh = text.trim() === "new" }
+    }
     readonly property string confDir: Quickshell.env("XDG_CONFIG_HOME") || String(Quickshell.env("HOME") ?? "") + "/.config"
     Process {
         id: mirror
@@ -136,14 +181,23 @@ Kit {
             readonly property real px: Math.max(8, root.s("updater_TextSize"))
             readonly property real rowH: Math.round(px * 2)
             readonly property real ink: Math.round(height * root.s("updater_IconSize") / 2) * 2
-            readonly property real inX: root.bar.pos === "right" ? Math.round(root.bar.shown * root.bar.present * (root.bar.gap + root.bar.thick)) : 0
-            readonly property real inY: root.bar.pos === "bottom" ? Math.round(root.bar.shown * root.bar.present * (root.bar.gap + root.bar.thick)) : 0
+            readonly property string corner: String(root.s("updater_Corner"))
+            readonly property bool atLeft: corner.indexOf("left") >= 0
+            readonly property bool atTop: corner.indexOf("top") >= 0
+            readonly property real barIn: Math.round(root.bar.shown * root.bar.present * (root.bar.gap + root.bar.thick))
+            readonly property real inL: root.bar.pos === "left" ? barIn : 0
+            readonly property real inR: root.bar.pos === "right" ? barIn : 0
+            readonly property real inT: root.bar.pos === "top" ? barIn : 0
+            readonly property real inB: root.bar.pos === "bottom" ? barIn : 0
             readonly property real edge: Math.max(0, Math.round(root.s("updater_Margin")))
-            readonly property real homeX: width - badge.width - inX - edge
-            readonly property real homeY: height - badge.height - inY - edge
+            readonly property real homeX: atLeft ? inL + edge : width - badge.width - inR - edge
+            readonly property real homeY: atTop ? inT + edge : height - badge.height - inB - edge
             readonly property rect pa: root.panel.area
             readonly property bool hit: pa.width > 0 && homeX < pa.x + pa.width && homeX + badge.width > pa.x && homeY < pa.y + pa.height && homeY + badge.height > pa.y
-            readonly property bool roomLeft: pa.x - badge.width >= 0
+            readonly property bool roomLeft: pa.x - badge.width - edge >= 0
+
+            function fitX(v, w) { return Math.round(Math.max(0, Math.min(width - w, v))) }
+            function fitY(v, h) { return Math.round(Math.max(0, Math.min(height - h, v))) }
 
             screen: root.bar.screen
             anchors { top: true; bottom: true; left: true; right: true }
@@ -181,36 +235,49 @@ Kit {
 
                 Item {
                     id: badge
-                    visible: root.alert && !root.open
-                    width: Math.round(win.ink * 2.4)
-                    height: Math.round(win.ink * 2)
-                    x: win.hit && win.roomLeft ? win.pa.x - width : win.homeX
-                    y: win.hit && !win.roomLeft ? Math.max(0, win.pa.y - height) : win.homeY
-
                     readonly property color warn: root.col(root.s("updater_AlertColor"))
-                    readonly property color hot: root.col(root.s("updater_HoverColor"))
-                    readonly property bool red: warn.hsvSaturation > 0.5 && (warn.hsvHue < 0.06 || warn.hsvHue > 0.94)
+                    readonly property bool hot: tap.containsMouse
+                    readonly property color mark: hot ? root.col(root.s("updater_HoverColor")) : warn
+                    readonly property int time: Motion.span(Math.max(0, root.s("updater_HoverTime")))
+                    readonly property real thin: Math.max(2, Math.round(width * 0.05) * 2)
+                    readonly property real stem: Math.round(width * 0.3)
+                    readonly property real space: Math.max(2, Math.round(thin * 0.9))
+                    readonly property real headY: Math.round((height - stem - space - thin) / 2)
+                    visible: root.alert && !root.open
+                    width: Math.max(20, Math.round(win.ink * 0.75) * 2)
+                    height: width
+                    x: win.fitX(win.hit && win.roomLeft ? win.pa.x - width - win.edge : win.homeX, width)
+                    y: win.fitY(win.hit && !win.roomLeft ? win.pa.y - height - win.edge : win.homeY, height)
 
-                    Icon {
-                        id: server
-                        x: Math.round((parent.width - width - mark.width) / 2)
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: root.glyph(root.s("updater_Icon"))
-                        family: root.iconFont
-                        size: win.ink
-                        color: tap.containsMouse ? badge.hot : win.fg
-                        Behavior on color { ColorAnimation { duration: Motion.span(Math.max(0, root.s("updater_HoverTime"))) } }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        antialiasing: true
+                        color: badge.hot ? root.col(root.s("updater_HoverFill")) : "transparent"
+                        border.width: Math.max(2, Math.round(width / 18))
+                        border.color: badge.hot ? root.col(root.s("updater_HoverBorder")) : badge.warn
+                        Behavior on color { ColorAnimation { duration: badge.time } }
+                        Behavior on border.color { ColorAnimation { duration: badge.time } }
                     }
-                    Text {
-                        id: mark
-                        x: server.x + server.width + Math.round(win.ink * 0.12)
-                        y: server.y + server.height - height * 0.82
-                        text: "!"
-                        font.family: root.font
-                        font.bold: true
-                        font.pixelSize: Math.round(win.ink * 0.9)
-                        color: tap.containsMouse && !badge.red ? badge.hot : badge.warn
-                        Behavior on color { ColorAnimation { duration: Motion.span(Math.max(0, root.s("updater_HoverTime"))) } }
+                    Rectangle {
+                        x: (badge.width - badge.thin) / 2
+                        y: badge.headY
+                        width: badge.thin
+                        height: badge.stem
+                        radius: badge.thin / 2
+                        antialiasing: true
+                        color: badge.mark
+                        Behavior on color { ColorAnimation { duration: badge.time } }
+                    }
+                    Rectangle {
+                        x: (badge.width - badge.thin) / 2
+                        y: badge.headY + badge.stem + badge.space
+                        width: badge.thin
+                        height: badge.thin
+                        radius: badge.thin / 2
+                        antialiasing: true
+                        color: badge.mark
+                        Behavior on color { ColorAnimation { duration: badge.time } }
                     }
                     MouseArea { id: tap; anchors.fill: parent; hoverEnabled: true; onClicked: root.open = true }
                 }
@@ -218,10 +285,10 @@ Kit {
                 Rectangle {
                     id: box
                     visible: root.open
-                    width: Math.min(win.width, Math.round(win.width * root.s("updater_Width")))
-                    height: Math.min(win.height, Math.round(win.height * root.s("updater_Height")))
-                    x: Math.max(0, win.width - width - win.inX)
-                    y: Math.max(0, win.height - height - win.inY)
+                    width: Math.min(win.width, Math.max(Math.round(win.px * root.s("updater_MinWidth")), Math.round(win.width * root.s("updater_Width"))))
+                    height: Math.min(win.height, Math.max(Math.round(win.px * root.s("updater_MinHeight")), Math.round(win.height * root.s("updater_Height"))))
+                    x: win.fitX(win.atLeft ? win.inL : win.width - width - win.inR, width)
+                    y: win.fitY(win.atTop ? win.inT : win.height - height - win.inB, height)
                     color: win.bg
                     border.width: 1
                     border.color: win.fg
@@ -295,7 +362,7 @@ Kit {
                                 Text {
                                     x: 10
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: ""
+                                    text: root.glyph("f054")
                                     rotation: row.wide ? 90 : 0
                                     font.family: root.iconFont
                                     font.pixelSize: Math.round(win.px * 0.7)
@@ -385,13 +452,15 @@ Kit {
                         x: 1
                         y: box.height - height - 1
                         width: box.width - 2
-                        height: Math.round(win.px * 2.4) + 20
+                        height: footFlow.height + 20
                         color: win.bg
 
                         Rectangle { width: parent.width; height: 1; color: win.fg }
-                        Row {
+                        Flow {
+                            id: footFlow
                             x: 10
-                            anchors.verticalCenter: parent.verticalCenter
+                            y: 10
+                            width: parent.width - 20
                             spacing: 8
                             Chip {
                                 label: root.word("Fix all")
@@ -428,8 +497,9 @@ Kit {
                     id: hole
                     readonly property bool shown: root.target !== null
                     readonly property bool auto: shown && root.target.tag !== ""
-                    width: shown ? Math.min(win.width, Math.round(win.width * root.s("updater_FixWidth"))) : 0
-                    height: shown ? Math.min(win.height, cap.height + band.height + sheet.height + 34) : 0
+                    readonly property real fixed: cap.height + band.height + choice.height + 46
+                    width: shown ? Math.max(0, Math.min(win.width - 16, Math.max(Math.round(win.px * 32), Math.round(win.width * root.s("updater_FixWidth"))))) : 0
+                    height: shown ? Math.max(0, Math.min(win.height - 16, fixed + sheet.height)) : 0
                     x: Math.round((win.width - width) / 2)
                     y: Math.round((win.height - height) / 2)
 
@@ -493,65 +563,79 @@ Kit {
                             }
                         }
 
-                        Column {
-                            id: sheet
+                        Flickable {
+                            id: page
                             x: 16
                             y: band.y + band.height + 16
                             width: parent.width - 32
-                            spacing: 14
+                            height: Math.max(0, choice.y - y - 14)
+                            contentHeight: sheet.height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
 
-                            Text {
-                                width: parent.width
-                                wrapMode: Text.Wrap
-                                text: root.target?.title ?? ""
-                                font.family: root.font
-                                font.bold: true
-                                font.pixelSize: win.px
-                                color: win.fg
-                            }
-                            Text {
-                                width: parent.width
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 10
-                                elide: Text.ElideRight
-                                lineHeight: 1.25
-                                text: root.target?.detail ?? ""
-                                font.family: root.font
-                                font.pixelSize: win.px
-                                color: win.fg
-                                opacity: 0.75
-                            }
-                            Text {
-                                width: parent.width
-                                wrapMode: Text.Wrap
-                                lineHeight: 1.25
-                                text: root.target?.steps ?? ""
-                                font.family: root.font
-                                font.pixelSize: win.px
-                                color: win.fg
-                            }
-                            Row {
-                                spacing: 8
-                                Chip {
-                                    visible: hole.auto
-                                    label: root.word("Confirm")
-                                    family: root.font
-                                    size: win.px
-                                    fg: win.fg
-                                    bg: win.bg
-                                    live: !act.running
-                                    lit: root.keyed && root.pick === 1
-                                    onTapped: root.confirm()
+                            Column {
+                                id: sheet
+                                width: page.width
+                                spacing: 14
+
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.Wrap
+                                    text: root.target?.title ?? ""
+                                    font.family: root.font
+                                    font.bold: true
+                                    font.pixelSize: win.px
+                                    color: win.fg
                                 }
-                                Chip {
-                                    label: root.word("Cancel")
-                                    family: root.font
-                                    size: win.px
-                                    fg: win.fg
-                                    bg: win.bg
-                                    lit: root.keyed && (root.pick === 0 || !hole.auto)
-                                    onTapped: root.target = null
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 10
+                                    elide: Text.ElideRight
+                                    lineHeight: 1.25
+                                    text: root.target?.detail ?? ""
+                                    font.family: root.font
+                                    font.pixelSize: win.px
+                                    color: win.fg
+                                    opacity: 0.75
                                 }
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.25
+                                    text: root.target?.steps ?? ""
+                                    font.family: root.font
+                                    font.pixelSize: win.px
+                                    color: win.fg
+                                }
+                            }
+                        }
+                        Scroller { view: page }
+
+                        Row {
+                            id: choice
+                            x: 16
+                            y: parent.height - height - 16
+                            spacing: 8
+                            Chip {
+                                visible: hole.auto
+                                label: root.word("Confirm")
+                                family: root.font
+                                size: win.px
+                                fg: win.fg
+                                bg: win.bg
+                                live: !act.running
+                                lit: root.keyed && root.pick === 1
+                                onTapped: root.confirm()
+                            }
+                            Chip {
+                                label: root.word("Cancel")
+                                family: root.font
+                                size: win.px
+                                fg: win.fg
+                                bg: win.bg
+                                lit: root.keyed && (root.pick === 0 || !hole.auto)
+                                onTapped: root.target = null
                             }
                         }
                     }

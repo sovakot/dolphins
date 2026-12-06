@@ -9,45 +9,42 @@ Kit {
     id: root
 
     base: ({
-        connections_Show: true, connections_Title: "NETWORK CONNECTIONS", connections_Icon: "f1e0", connections_Inverted: false,
-        connections_Width: 0.6, connections_Height: 0.72, connections_TextSize: 13, connections_Radius: 14, connections_Interval: 2500, connections_View: "overview",
+        connections_Show: true, connections_Title: "NETWORK CONNECTIONS", connections_FollowTheme: false, connections_Inverted: false,
+        connections_Width: 0.6, connections_Height: 0.72, connections_TextSize: 13, connections_ListWidth: 15, connections_Interval: 2500,
         connections_Sections: [
-            { Key: "Internet", Icon: "f0ac", Color: "Active" }, { Key: "Bluetooth", Icon: "f294", Color: "Active" },
-            { Key: "Network", Icon: "f0e8", Color: "Active" }, { Key: "Devices", Icon: "f287", Color: "Active" },
-            { Key: "Power", Icon: "f1e6", Color: "Active" }, { Key: "Displays", Icon: "f108", Color: "Active" },
-            { Key: "Storage", Icon: "f0a0", Color: "Active" }, { Key: "Sessions", Icon: "f120", Color: "Active" }
+            { Key: "Internet", Icon: "f0ac" }, { Key: "Bluetooth", Icon: "f294" }, { Key: "Network", Icon: "f0e8" }, { Key: "Devices", Icon: "f287" },
+            { Key: "Power", Icon: "f1e6" }, { Key: "Displays", Icon: "f108" }, { Key: "Storage", Icon: "f0a0" }, { Key: "Sessions", Icon: "f120" }
         ],
-        connections_Rows: 5, connections_History: 60, connections_Motion: true,
-        connections_Color: "Background", connections_PanelColor: "Accent", connections_TextColor: "Text", connections_IconColor: "Text",
-        connections_ActiveColor: "Active", connections_BorderColor: "Accent2", connections_HostColor: "Active",
-        connections_DownColor: "#9ece6a", connections_UpColor: "#f7768e"
+        connections_Graph: true, connections_History: 60, connections_Tab: "All",
+        connections_Color: "Background", connections_TextColor: "Text", connections_ActiveColor: "Active", connections_DownColor: "#9ece6a", connections_UpColor: "#f7768e"
     })
 
-    readonly property color bg: tone("connections_Color")
-    readonly property color tx: tone("connections_TextColor")
-    readonly property color mark: tone("connections_IconColor")
-    readonly property color hi: tone("connections_ActiveColor")
-    readonly property color bd: tone("connections_BorderColor")
-    readonly property color pane: tone("connections_PanelColor")
-    readonly property color core: tone("connections_HostColor")
-    readonly property color soft: Qt.rgba(tx.r, tx.g, tx.b, 0.06)
-    readonly property color softer: Qt.rgba(tx.r, tx.g, tx.b, 0.12)
-    readonly property color glow: Qt.rgba(hi.r, hi.g, hi.b, 0.18)
-    readonly property color fall: tone("connections_DownColor")
-    readonly property color rise: tone("connections_UpColor")
+    readonly property bool themed: s("connections_FollowTheme")
+    readonly property bool flip: s("connections_Inverted")
+    readonly property color bg: themed ? shade("connections_Color") : flip ? "#ffffff" : "#000000"
+    readonly property color tx: themed ? shade("connections_TextColor") : flip ? "#000000" : "#ffffff"
+    readonly property color hi: themed ? shade("connections_ActiveColor") : tx
+    readonly property color fall: themed ? shade("connections_DownColor") : tx
+    readonly property color rise: themed ? shade("connections_UpColor") : tx
+    readonly property color line: Qt.rgba(tx.r, tx.g, tx.b, 0.22)
+    readonly property color soft: Qt.rgba(tx.r, tx.g, tx.b, 0.1)
     readonly property real px: Math.max(9, s("connections_TextSize"))
-    readonly property real rad: Math.max(0, s("connections_Radius"))
     readonly property real rowH: Math.round(px * 2.1)
     readonly property real colMem: Math.round(px * 6.5)
     readonly property real colRate: Math.round(px * 8.8)
     readonly property real colAge: Math.round(px * 5.6)
     readonly property string here: String(Quickshell.shellDir).replace(/\/+$/, "") + "/Interface/Binded/Network Connections"
-    readonly property bool chart: s("connections_View") !== "list"
-    readonly property bool moving: s("connections_Motion") && Motion.on
-    readonly property var arrows: ({ [Qt.Key_Up]: "up", [Qt.Key_Down]: "down", [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Return]: "enter", [Qt.Key_Enter]: "enter" })
+    readonly property var arrows: ({ [Qt.Key_Up]: "up", [Qt.Key_Down]: "down", [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Return]: "enter", [Qt.Key_Enter]: "enter", [Qt.Key_Space]: "enter" })
     readonly property string sectionSig: JSON.stringify(s("connections_Sections"))
     readonly property var sections: shape(sectionSig)
+    readonly property var tabs: ["All"].concat(sections.map(e => e.key))
+    readonly property string tab: tabs.includes(String(s("connections_Tab"))) ? String(s("connections_Tab")) : "All"
+    readonly property var listed: tab === "All" ? sections : sections.filter(e => e.key === tab)
     readonly property int total: { tick; storeRev; return sections.reduce((a, e) => a + (stores[e.key] ? stores[e.key].count : 0), 0) }
+    readonly property real memory: { tick; storeRev; return sections.reduce((a, e) => a + (stores[e.key] ? stores[e.key].mem : 0), 0) }
+    readonly property var net: store("Internet") ?? store("Network")
+    readonly property real down: net ? net.rxRate : 0
+    readonly property real up: net ? net.txRate : 0
 
     property bool open: false
     property bool hopping: false
@@ -58,7 +55,7 @@ Kit {
     property int keepH: 0
     property int nowW: 0
     property int nowH: 0
-    property string hostName: "laptop"
+    property string hostName: "computer"
     property string error: ""
     property var stores: ({})
     property int storeRev: 0
@@ -66,7 +63,6 @@ Kit {
     property real lastPoll: 0
     property int clock: 0
     property int tick: 0
-    property var detail: null
     property var history: []
     property var cur: null
     property bool keys: false
@@ -81,20 +77,10 @@ Kit {
         reset()
     }
 
-    function paint(n) {
-        n = String(n)
-        if (!s("connections_Inverted") || n.startsWith("#")) return col(n)
-        const c = Qt.alpha(col(n), 1)
-        return Qt.rgba(1 - c.r, 1 - c.g, 1 - c.b, 1)
+    function shade(k) {
+        const c = Qt.alpha(col(s(k)), 1)
+        return flip ? Qt.rgba(1 - c.r, 1 - c.g, 1 - c.b, 1) : c
     }
-    function tone(k) { return paint(s(k)) }
-    function mix(a, b, t) { return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1) }
-    function lum(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b }
-    function over(c) {
-        const flip = lum(bg) < lum(tx)
-        return lum(c) > 0.5 ? (flip ? bg : tx) : (flip ? tx : bg)
-    }
-
     function shape(sig) {
         let list = []
         try { list = JSON.parse(sig) } catch (e) {}
@@ -103,12 +89,16 @@ Kit {
             const k = String(e?.Key ?? "")
             if (k === "" || seen[k]) continue
             seen[k] = true
-            out.push({ key: k, icon: String(e?.Icon ?? ""), color: String(e?.Color ?? "Active") })
+            out.push({ key: k, icon: String(e?.Icon ?? "") })
         }
         return out
     }
     function store(k) { storeRev; return stores[k] ?? null }
-    function part(k) { return sections.find(e => e.key === k) ?? null }
+    function count(k) {
+        tick
+        storeRev
+        return k === "All" ? total : stores[k] ? stores[k].count : 0
+    }
 
     function reset() {
         for (const e of sections) {
@@ -126,7 +116,6 @@ Kit {
         keys = false
         lastPoll = 0
         polled = false
-        detail = null
         error = ""
     }
 
@@ -158,8 +147,8 @@ Kit {
             take(st.items, f, dt, first)
         }
         for (const e of sections) if (stores[e.key]) sweep(stores[e.key], seen[e.key] || {})
-        const net = stores.Internet ?? stores.Network
-        if (net && !first) history = history.concat([[net.rxRate, net.txRate]]).slice(-Math.max(10, Math.round(s("connections_History"))))
+        const link = stores.Internet ?? stores.Network
+        if (link && !first) history = history.concat([[link.rxRate, link.txRate]]).slice(-Math.max(10, Math.round(s("connections_History"))))
         tick++
     }
 
@@ -199,47 +188,24 @@ Kit {
 
     function label(name, sub) { return sub > 0 ? name + " (" + sub + ")" : name }
 
-    function lookup(section, uid) {
-        const st = stores[section]
-        if (!st) return null
-        const m = st.items
-        if (!uid) {
-            const names = []
-            for (let k = 0; k < m.count; k++) {
-                const o = m.get(k)
-                if (!o.gone) names.push(label(o.name, o.sub) + "=" + memText(o.mem))
-            }
-            return { section: section, uid: "", name: word(section), sub: st.count, summary: st.count + " " + word("connected"), mem: st.mem, rx: 0, tx: 0, rxRate: st.rxRate, txRate: st.txRate, since: 0, rate: "", details: names.join("\x1f"), group: true }
-        }
-        for (let k = 0; k < m.count; k++) {
-            const o = m.get(k)
-            if (o.uid === uid && !o.gone) return { section: section, uid: o.uid, name: o.name, sub: o.sub, summary: o.summary, mem: o.mem, rx: o.rx, tx: o.tx, rxRate: o.rxRate, txRate: o.txRate, since: o.since, rate: o.rate, details: o.details, group: false }
-        }
-        return null
-    }
-
     function fields(o) {
         const out = []
         if (!o) return out
         const counted = o.rx > 0 || o.tx > 0 || o.rxRate > 0 || o.txRate > 0
         out.push(["Overview"])
-        if (!o.group) {
-            out.push(["ID", o.uid.replace(/^[a-z]+:/, "")])
-            out.push(["Connected for", ago(o.since)])
-            if (o.rate) out.push(["Speed", o.rate])
-        }
+        out.push(["ID", o.uid.replace(/^[a-z]+:/, "")])
+        out.push(["Connected for", ago(o.since)])
+        if (o.rate) out.push(["Speed", o.rate])
         out.push(["Memory", memText(o.mem)])
         out.push(["Traffic"])
         if (counted) {
             out.push(["Download", speed(o.rxRate)])
             out.push(["Upload", speed(o.txRate)])
-            if (!o.group) {
-                out.push(["Received", bytes(o.rx)])
-                out.push(["Sent", bytes(o.tx)])
-            }
+            out.push(["Received", bytes(o.rx)])
+            out.push(["Sent", bytes(o.tx)])
         } else out.push(["Bandwidth", word("not measurable for this connection")])
         const extra = o.details.split("\x1f").filter(p => p.indexOf("=") > 0 && p[0] !== "@")
-        if (extra.length) out.push([o.group ? "Connected" : "Details"])
+        if (extra.length) out.push(["Details"])
         for (const p of extra) {
             const i = p.indexOf("=")
             out.push([p.slice(0, i), p.slice(i + 1)])
@@ -292,17 +258,33 @@ Kit {
         open = false
         hop.restart()
     }
-    function back() {
-        if (detail !== null) detail = null
-        else open = false
-    }
     function at(section, uid) { return keys && cur !== null && cur.section === section && cur.uid === uid }
-    function flip() {
-        detail = null
+    function turn(way) {
+        const n = tabs.length
         cur = null
-        save("connections_View", chart ? "list" : "overview")
+        save("connections_Tab", tabs[(tabs.indexOf(tab) + way + n) % n])
     }
-    function pick(section, uid) { detail = { section: section, uid: uid } }
+    function nav(k) {
+        const list = []
+        for (const e of listed) {
+            const st = stores[e.key]
+            if (!st) continue
+            for (let i = 0; i < st.items.count; i++) {
+                const o = st.items.get(i)
+                if (!o.gone) list.push({ section: e.key, uid: o.uid, index: i })
+            }
+        }
+        const n = list.length
+        keys = true
+        if (!n) return
+        let i = cur ? list.findIndex(o => o.section === cur.section && o.uid === cur.uid) : -1
+        if (k === "up" || k === "down" || i < 0) i = i < 0 ? 0 : (i + (k === "down" ? 1 : n - 1)) % n
+        else {
+            const st = stores[list[i].section], o = st.items.get(list[i].index)
+            if (k === "enter" || (k === "right") !== o.open) st.items.setProperty(list[i].index, "open", k === "enter" ? !o.open : k === "right")
+        }
+        cur = list[i]
+    }
 
     Instantiator {
         model: root.sections
@@ -330,7 +312,7 @@ Kit {
     Process {
         id: pollProc
         command: ["bash", root.here + "/Collect.sh"].concat(root.sections.map(e => e.key))
-        stdout: SplitParser { onRead: line => root.buffer.push(line) }
+        stdout: SplitParser { onRead: data => root.buffer.push(data) }
         onExited: (exitCode, exitStatus) => { if (root.open) root.apply(exitCode) }
     }
 
@@ -350,6 +332,14 @@ Kit {
         target: "connections"
         function toggle(): void { root.toggle() }
     }
+    Connections {
+        target: Reveal
+        function onStage(name, on) {
+            if (name !== "connections" || !root.s("connections_Show")) return
+            if (on && !root.open) root.show()
+            else if (!on && root.open) root.open = false
+        }
+    }
 
     component T: Text {
         color: root.tx
@@ -357,90 +347,28 @@ Kit {
         font.pixelSize: root.px
     }
 
-    component Pill: Rectangle {
-        id: pill
-        property string label: ""
-        property string icon: ""
-        signal tapped()
-        width: pillRow.implicitWidth + Math.round(root.px * 1.8)
-        height: Math.round(root.px * 2.3)
-        radius: height / 2
-        color: pillHover.hovered ? root.softer : root.soft
-        Row {
-            id: pillRow
-            anchors.centerIn: parent
-            spacing: 8
-            Text { visible: pill.icon !== ""; anchors.verticalCenter: parent.verticalCenter; text: pill.icon; font.family: root.iconFont; font.pixelSize: root.px; color: root.tx }
-            T { anchors.verticalCenter: parent.verticalCenter; text: pill.label }
-        }
-        HoverHandler { id: pillHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: pill.tapped() }
+    component Cap: T {
+        font.pixelSize: root.px - 2
+        font.letterSpacing: 1.5
+        opacity: 0.5
     }
 
-    component Stat: Rectangle {
+    component Stat: Item {
         id: stt
         property string label: ""
         property string value: ""
         property string mark: ""
         property color ink: root.tx
-        width: Math.max(Math.round(root.px * 10.5), sttCol.implicitWidth + Math.round(root.px * 2.4))
-        height: Math.round(root.px * 4.8)
-        radius: root.rad
-        color: root.soft
+        width: Math.max(Math.round(root.px * 9.5), sttCol.implicitWidth + Math.round(root.px * 2.6))
         Column {
             id: sttCol
-            x: Math.round(root.px * 1.2)
+            x: Math.round(root.px * 1.3)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-            T { text: root.word(stt.label); font.pixelSize: root.px - 2; opacity: 0.6 }
-            Row {
-                spacing: 6
-                T { visible: stt.mark !== ""; anchors.verticalCenter: parent.verticalCenter; text: stt.mark; color: stt.ink; font.pixelSize: root.px + 4; font.bold: true }
-                T { anchors.verticalCenter: parent.verticalCenter; text: stt.value; font.pixelSize: root.px + 4; font.weight: Font.DemiBold }
-            }
+            spacing: 4
+            Cap { text: (stt.mark !== "" ? stt.mark + "  " : "") + root.word(stt.label).toUpperCase(); color: stt.ink }
+            T { text: stt.value; font.pixelSize: root.px + 7; font.bold: true }
         }
-    }
-
-    component Wire: Item {
-        id: wr
-        property real fromX: 0
-        property real fromY: 0
-        property real toX: 0
-        property real toY: 0
-        property real rx: 0
-        property real tx: 0
-        property real phase: 0
-        property color ink: root.tx
-        readonly property real level: Math.max(root.level(rx), root.level(tx))
-        readonly property bool live: rx + tx > 0
-        readonly property real midX: (fromX + toX) / 2
-        readonly property real along: rx >= tx ? 1 - phase : phase
-        function curve(a, b, c, d, t) {
-            const u = 1 - t
-            return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
-        }
-        Shape {
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeColor: Qt.alpha(wr.live ? wr.ink : root.tx, wr.live ? 0.3 + 0.5 * wr.level : 0.14)
-                strokeWidth: 1.5 + 2.5 * wr.level
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                startX: wr.fromX
-                startY: wr.fromY
-                PathCubic { x: wr.toX; y: wr.toY; control1X: wr.midX; control1Y: wr.fromY; control2X: wr.midX; control2Y: wr.toY }
-            }
-        }
-        Rectangle {
-            visible: wr.live && root.moving
-            width: 6
-            height: 6
-            radius: 3
-            x: wr.curve(wr.fromX, wr.midX, wr.midX, wr.toX, wr.along) - 3
-            y: wr.curve(wr.fromY, wr.fromY, wr.toY, wr.toY, wr.along) - 3
-            color: wr.rx >= wr.tx ? root.fall : root.rise
-        }
+        Rectangle { x: parent.width - 1; width: 1; height: parent.height; color: root.line }
     }
 
     component FieldList: Column {
@@ -455,8 +383,8 @@ Kit {
                 required property var modelData
                 readonly property bool head: modelData.length === 1
                 width: fl.width
-                height: head ? frHead.implicitHeight + 16 : Math.max(frKey.implicitHeight, frVal.implicitHeight)
-                T { id: frHead; visible: fr.head; y: 12; text: fr.head ? root.word(fr.modelData[0]) : ""; font.weight: Font.DemiBold; color: root.hi }
+                height: head ? frHead.implicitHeight + 14 : Math.max(frKey.implicitHeight, frVal.implicitHeight)
+                Cap { id: frHead; visible: fr.head; y: 10; text: fr.head ? root.word(fr.modelData[0]).toUpperCase() : "" }
                 T { id: frKey; visible: !fr.head; width: fl.keyWidth; elide: Text.ElideRight; text: fr.head ? "" : root.word(fr.modelData[0]); opacity: 0.55 }
                 T { id: frVal; visible: !fr.head; x: fl.keyWidth + 10; width: Math.max(0, fl.width - x); wrapMode: Text.Wrap; text: fr.head ? "" : fr.modelData[1] }
             }
@@ -466,43 +394,23 @@ Kit {
     component ProcBox: Column {
         id: pb
         property var list: []
-        property string owner: ""
-        property bool expanded: false
         readonly property real colPid: Math.round(root.px * 5)
         readonly property real colNum: Math.round(root.px * 5.4)
-        onOwnerChanged: expanded = false
         visible: list.length > 0
-        spacing: 2
-
-        Rectangle {
-            width: pb.width
-            height: Math.round(root.px * 2.3)
-            radius: height / 2
-            color: pbHover.containsMouse ? root.softer : root.soft
-            Text {
-                x: 12
-                anchors.verticalCenter: parent.verticalCenter
-                text: ""
-                font.family: root.iconFont
-                font.pixelSize: root.px - 4
-                color: root.tx
-                rotation: pb.expanded ? 90 : 0
-                Behavior on rotation { NumberAnimation { duration: Motion.span(180); easing.type: Easing.OutCubic } }
-            }
-            T { x: 32; anchors.verticalCenter: parent.verticalCenter; text: root.word("Processes") + " (" + pb.list.length + ")"; font.bold: true }
-            T { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: pb.expanded ? root.word("click to close") : root.word("click to open"); opacity: 0.5 }
-            MouseArea { id: pbHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pb.expanded = !pb.expanded }
-        }
+        spacing: 0
 
         Item {
-            visible: pb.expanded
+            width: pb.width
+            height: root.rowH + 10
+            Cap { y: 10; text: root.word("Processes").toUpperCase() + "  " + pb.list.length }
+        }
+        Item {
             width: pb.width
             height: root.rowH
-            T { x: 12; width: pb.colPid; anchors.verticalCenter: parent.verticalCenter; text: "PID"; opacity: 0.55 }
-            T { x: 24 + pb.colPid; anchors.verticalCenter: parent.verticalCenter; text: root.word("Process"); opacity: 0.55 }
+            T { width: pb.colPid; anchors.verticalCenter: parent.verticalCenter; text: "PID"; opacity: 0.55 }
+            T { x: 12 + pb.colPid; anchors.verticalCenter: parent.verticalCenter; text: root.word("Process"); opacity: 0.55 }
             Row {
                 anchors.right: parent.right
-                anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 12
                 T { width: root.colMem; horizontalAlignment: Text.AlignRight; text: root.word("Memory"); opacity: 0.55 }
@@ -510,24 +418,20 @@ Kit {
                 T { width: pb.colNum; horizontalAlignment: Text.AlignRight; text: root.word("Sockets"); opacity: 0.55 }
                 T { width: root.colAge; horizontalAlignment: Text.AlignRight; text: root.word("Running"); opacity: 0.55 }
             }
+            Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: root.line }
         }
-
         Repeater {
-            model: pb.expanded ? pb.list : []
-            Rectangle {
+            model: pb.list
+            Item {
                 id: pr
                 required property var modelData
-                required property int index
                 width: pb.width
                 height: root.rowH
-                radius: root.rad / 2
-                color: index % 2 ? "transparent" : Qt.alpha(root.tx, 0.05)
-                T { x: 12; width: pb.colPid; anchors.verticalCenter: parent.verticalCenter; text: pr.modelData.pid }
-                T { x: 24 + pb.colPid; width: Math.max(0, prStats.x - x - 10); anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: pr.modelData.name }
+                T { width: pb.colPid; anchors.verticalCenter: parent.verticalCenter; text: pr.modelData.pid }
+                T { x: 12 + pb.colPid; width: Math.max(0, prStats.x - x - 10); anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: pr.modelData.name }
                 Row {
                     id: prStats
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 12
                     T { width: root.colMem; horizontalAlignment: Text.AlignRight; text: root.memText(pr.modelData.mem) }
@@ -557,18 +461,19 @@ Kit {
         required property bool open
         required property bool gone
         property string section: ""
-        property color ink: root.hi
         property bool born: false
         readonly property bool counted: rx > 0 || tx > 0
         readonly property bool marked: root.at(section, uid)
+        readonly property bool hot: open || enHover.containsMouse
+        readonly property color ink: open ? root.bg : root.tx
         onMarkedChanged: if (marked) root.bring(en)
-        function snap() { return { section: section, uid: uid, name: name, sub: sub, summary: summary, mem: mem, rx: rx, tx: tx, rxRate: rxRate, txRate: txRate, since: since, rate: rate, details: details, group: false } }
+        function snap() { return { section: section, uid: uid, name: name, sub: sub, summary: summary, mem: mem, rx: rx, tx: tx, rxRate: rxRate, txRate: txRate, since: since, rate: rate, details: details } }
         height: born && !gone ? enBody.height : 0
         opacity: born && !gone ? 1 : 0
         clip: true
         Component.onCompleted: born = true
-        Behavior on height { NumberAnimation { duration: Motion.span(260); easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: Motion.span(260) } }
+        Behavior on height { NumberAnimation { duration: Motion.span(180); easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Motion.span(180) } }
 
         Column {
             id: enBody
@@ -577,541 +482,68 @@ Kit {
             Rectangle {
                 width: parent.width
                 height: root.rowH
-                radius: root.rad / 2
-                color: enHover.containsMouse || en.marked ? Qt.alpha(root.tx, 0.08) : "transparent"
-                border.width: en.marked ? 2 : 0
-                border.color: root.hi
+                color: en.open ? root.hi : enHover.containsMouse ? root.soft : "transparent"
+                border.width: en.marked ? 1 : 0
+                border.color: en.ink
 
+                Rectangle { width: 2; height: parent.height; color: en.ink; opacity: Math.max(root.level(en.rxRate), root.level(en.txRate)) }
                 Text {
-                    x: 12
+                    x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    text: ""
+                    text: root.glyph("f054")
                     font.family: root.iconFont
                     font.pixelSize: root.px - 4
-                    color: en.open ? en.ink : root.tx
-                    rotation: en.open ? 90 : 0
-                    Behavior on rotation { NumberAnimation { duration: Motion.span(180); easing.type: Easing.OutCubic } }
-                }
-                Rectangle {
-                    x: 30
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 7
-                    height: 7
-                    radius: 3.5
                     color: en.ink
-                    opacity: 0.35 + Math.max(root.level(en.rxRate), root.level(en.txRate)) * 0.65
+                    rotation: en.open ? 90 : 0
+                    opacity: en.hot ? 1 : 0.5
+                    Behavior on rotation { NumberAnimation { duration: Motion.span(140); easing.type: Easing.OutCubic } }
                 }
-                T { id: enName; x: 46; anchors.verticalCenter: parent.verticalCenter; width: Math.min(Math.round(root.px * 21), parent.width * 0.26); elide: Text.ElideRight; text: root.label(en.name, en.sub); font.bold: true }
+                T { id: enName; x: 34; anchors.verticalCenter: parent.verticalCenter; width: Math.min(Math.round(root.px * 21), parent.width * 0.28); elide: Text.ElideRight; text: root.label(en.name, en.sub); color: en.ink; font.bold: true }
                 T {
                     x: enName.x + enName.width + 14
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(0, enStats.x - x - 14)
                     elide: Text.ElideRight
                     text: en.summary
+                    color: en.ink
                     opacity: 0.6
                 }
                 Row {
                     id: enStats
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 14
-                    T { width: root.colMem; horizontalAlignment: Text.AlignRight; text: root.memText(en.mem) }
-                    T { width: root.colRate; horizontalAlignment: Text.AlignRight; text: en.counted ? "↓ " + root.speed(en.rxRate) : "–"; color: en.rxRate > 0 ? root.fall : root.tx; opacity: en.rxRate > 0 ? 1 : 0.45 }
-                    T { width: root.colRate; horizontalAlignment: Text.AlignRight; text: en.counted ? "↑ " + root.speed(en.txRate) : "–"; color: en.txRate > 0 ? root.rise : root.tx; opacity: en.txRate > 0 ? 1 : 0.45 }
-                    T { width: root.colAge; horizontalAlignment: Text.AlignRight; text: root.ago(en.since); opacity: 0.6 }
+                    T { width: root.colMem; horizontalAlignment: Text.AlignRight; text: root.memText(en.mem); color: en.ink }
+                    T { width: root.colRate; horizontalAlignment: Text.AlignRight; text: en.counted ? "↓ " + root.speed(en.rxRate) : "–"; color: en.open ? root.bg : en.rxRate > 0 ? root.fall : root.tx; opacity: en.rxRate > 0 ? 1 : 0.4 }
+                    T { width: root.colRate; horizontalAlignment: Text.AlignRight; text: en.counted ? "↑ " + root.speed(en.txRate) : "–"; color: en.open ? root.bg : en.txRate > 0 ? root.rise : root.tx; opacity: en.txRate > 0 ? 1 : 0.4 }
+                    T { width: root.colAge; horizontalAlignment: Text.AlignRight; text: root.ago(en.since); color: en.ink; opacity: 0.6 }
                 }
                 MouseArea {
                     id: enHover
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: { const st = root.stores[en.section]; if (st) st.items.setProperty(en.index, "open", !en.open) }
+                    onClicked: {
+                        const st = root.stores[en.section]
+                        root.keys = false
+                        if (st) st.items.setProperty(en.index, "open", !en.open)
+                    }
                 }
             }
 
             Item {
                 visible: en.open
                 width: parent.width
-                height: en.open ? enMore.height + 20 : 0
-                Rectangle { x: 15; y: 2; width: 1; height: parent.height - 12; color: en.ink; opacity: 0.5 }
+                height: en.open ? enMore.height + 22 : 0
+                Rectangle { width: 1; height: parent.height; color: root.line }
+                Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: root.line }
                 Column {
                     id: enMore
-                    x: 46
-                    y: 2
-                    width: parent.width - 60
-                    spacing: 10
+                    x: 34
+                    width: parent.width - 48
+                    spacing: 4
                     FieldList { width: parent.width; rows: en.open ? root.fields(en.snap()) : [] }
-                    ProcBox { width: parent.width; owner: en.uid; list: en.open ? root.procs(en.snap()) : [] }
-                }
-            }
-        }
-    }
-
-    Component {
-        id: listC
-
-        Item {
-            function nav(k) {
-                const list = []
-                for (const e of root.sections) {
-                    const st = root.stores[e.key]
-                    if (!st) continue
-                    for (let i = 0; i < st.items.count; i++) {
-                        const o = st.items.get(i)
-                        if (!o.gone) list.push({ section: e.key, uid: o.uid, index: i })
-                    }
-                }
-                const n = list.length
-                if (!n) return
-                let i = root.cur ? list.findIndex(o => o.section === root.cur.section && o.uid === root.cur.uid) : -1
-                if (k === "up" || k === "down" || i < 0) i = i < 0 ? 0 : (i + (k === "down" ? 1 : n - 1)) % n
-                else {
-                    const st = root.stores[list[i].section], o = st.items.get(list[i].index)
-                    if (k === "enter" || (k === "right") !== o.open) st.items.setProperty(list[i].index, "open", k === "enter" ? !o.open : k === "right")
-                }
-                root.cur = list[i]
-            }
-            Connections {
-                target: root
-                function onBring(item) {
-                    const y = item.mapToItem(lf.contentItem, 0, 0).y, end = Math.max(0, lf.contentHeight - lf.height)
-                    if (y < lf.contentY) lf.contentY = Math.max(0, y - 8)
-                    else if (y + root.rowH > lf.contentY + lf.height) lf.contentY = Math.min(end, y + root.rowH + 8 - lf.height)
-                }
-            }
-            Flickable {
-                id: lf
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                contentHeight: lfCol.height + 12
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-
-                Column {
-                    id: lfCol
-                    width: lf.width
-
-                    Repeater {
-                        model: root.sections
-                        Column {
-                            id: block
-                            required property var modelData
-                            readonly property var st: root.store(modelData.key)
-                            readonly property color ink: root.paint(modelData.color)
-                            readonly property int count: st ? st.count : 0
-                            readonly property real mem: st ? st.mem : 0
-                            readonly property real rxRate: st ? st.rxRate : 0
-                            readonly property real txRate: st ? st.txRate : 0
-                            width: lfCol.width
-
-                            Item { width: 1; height: 14 }
-                            Rectangle {
-                                width: parent.width
-                                height: Math.round(root.px * 2.5)
-                                radius: root.rad
-                                color: root.soft
-                                Text { x: 12; width: Math.round(root.px * 1.6); horizontalAlignment: Text.AlignHCenter; anchors.verticalCenter: parent.verticalCenter; text: root.glyph(block.modelData.icon); font.family: root.iconFont; font.pixelSize: root.px + 2; color: block.ink }
-                                T { x: 46; anchors.verticalCenter: parent.verticalCenter; text: root.word(block.modelData.key) + " (" + block.count + ")"; font.bold: true }
-                                Row {
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 14
-                                    T { width: root.colMem; horizontalAlignment: Text.AlignRight; text: block.mem > 0 ? root.memText(block.mem) : ""; opacity: 0.8 }
-                                    T { width: root.colRate; horizontalAlignment: Text.AlignRight; visible: block.rxRate + block.txRate > 0; text: "↓ " + root.speed(block.rxRate); color: root.fall }
-                                    T { width: root.colRate; horizontalAlignment: Text.AlignRight; visible: block.rxRate + block.txRate > 0; text: "↑ " + root.speed(block.txRate); color: root.rise }
-                                    Item { width: root.colAge; height: 1 }
-                                }
-                            }
-                            Item { width: 1; height: 4 }
-                            Item {
-                                width: parent.width
-                                height: root.rowH
-                                visible: block.st === null || block.st.items.count === 0
-                                T { x: 46; anchors.verticalCenter: parent.verticalCenter; text: root.word("nothing connected"); opacity: 0.4 }
-                            }
-                            Repeater {
-                                model: block.st ? block.st.items : null
-                                Entry { width: block.width; section: block.modelData.key; ink: block.ink }
-                            }
-                        }
-                    }
-                }
-            }
-            Scroller { view: lf }
-        }
-    }
-
-    Component {
-        id: overC
-
-        Item {
-            id: map
-            readonly property var net: root.store("Internet") ?? root.store("Network")
-            readonly property real down: net ? net.rxRate : 0
-            readonly property real up: net ? net.txRate : 0
-            readonly property real mem: { root.tick; root.storeRev; return root.sections.reduce((a, e) => a + (root.stores[e.key] ? root.stores[e.key].mem : 0), 0) }
-            readonly property int most: Math.max(1, Math.round(root.s("connections_Rows")))
-            readonly property real line: Math.round(root.px * 2.4)
-            readonly property real nodeH: Math.round(root.px * 3.8)
-            readonly property real space: Math.round(root.px * 1.1)
-            readonly property real pad: 20
-            readonly property real hostW: Math.round(root.px * 12)
-            readonly property real nodeW: Math.round(root.px * 17)
-            readonly property real listW: Math.max(Math.round(root.px * 15), Math.min(Math.round(root.px * 30), width * 0.34))
-            readonly property real wire: Math.max(Math.round(root.px * 3), (width - pad * 2 - hostW - nodeW - listW) / 2)
-            readonly property real nodeX: pad + hostW + wire
-            readonly property real listX: nodeX + nodeW + wire
-            readonly property var lines: { root.tick; root.storeRev; const top = most; return root.sections.map(e => { const n = root.stores[e.key] ? root.stores[e.key].count : 0; return Math.min(n, top) + (n > top ? 1 : 0) }) }
-            readonly property var talls: lines.map(n => Math.max(nodeH, n * line))
-            readonly property real total: talls.reduce((a, h) => a + h, 0) + space * Math.max(0, talls.length - 1)
-            readonly property real first: Math.max(pad, (flow.height - total) / 2)
-            readonly property var tops: { let y = first; const gap = space; return talls.map(h => { const t = y; y += h + gap; return t }) }
-            readonly property real hostY: flow.contentY + flow.height / 2
-            readonly property var row: { root.tick; return root.detail ? root.lookup(root.detail.section, root.detail.uid) : null }
-            readonly property var seen: row ?? shown
-            readonly property var seenPart: seen ? root.part(seen.section) : null
-            readonly property color seenInk: seenPart ? root.paint(seenPart.color) : root.hi
-            property var shown: null
-            property real phase: 0
-            onRowChanged: if (row) shown = row
-
-            function rowsOf(key) {
-                root.tick
-                const st = root.stores[key], out = []
-                if (!st) return out
-                const m = st.items
-                for (let k = 0; k < m.count; k++) {
-                    const o = m.get(k)
-                    if (!o.gone) out.push({ uid: o.uid, name: root.label(o.name, o.sub), rx: o.rxRate, tx: o.txRate, mem: o.mem })
-                }
-                out.sort((a, b) => (b.rx + b.tx) - (a.rx + a.tx) || b.mem - a.mem || a.name.localeCompare(b.name))
-                return out.slice(0, most)
-            }
-
-            function nav(k) {
-                const list = []
-                root.sections.forEach((e, at) => {
-                    const st = root.stores[e.key]
-                    if (!st || st.count === 0) return
-                    list.push({ section: e.key, uid: "", at: at })
-                    for (const r of rowsOf(e.key)) list.push({ section: e.key, uid: r.uid, at: at })
-                })
-                const n = list.length
-                if (!n) return
-                let i = root.cur ? list.findIndex(o => o.section === root.cur.section && o.uid === root.cur.uid) : -1
-                if (i < 0) i = 0
-                else if (k === "enter") { root.pick(list[i].section, list[i].uid); return }
-                else if (k === "left") i = list.findIndex(o => o.section === list[i].section)
-                else if (k === "right") { if (list[i].uid === "" && i + 1 < n && list[i + 1].section === list[i].section) i++ }
-                else i = (i + (k === "down" ? 1 : n - 1)) % n
-                root.cur = list[i]
-                const y = tops[list[i].at] ?? 0, h = talls[list[i].at] ?? 0, end = Math.max(0, flow.contentHeight - flow.height)
-                if (y - pad < flow.contentY) flow.contentY = Math.max(0, y - pad)
-                else if (y + h + pad > flow.contentY + flow.height) flow.contentY = Math.min(end, y + h + pad - flow.height)
-            }
-
-            NumberAnimation on phase { from: 0; to: 1; duration: 1500; loops: Animation.Infinite; running: root.moving && map.down + map.up > 0 }
-
-            Row {
-                id: stats
-                x: map.pad
-                y: map.pad
-                spacing: Math.round(root.px * 0.8)
-                Stat { label: "Download"; mark: "↓"; ink: root.fall; value: root.speed(map.down) }
-                Stat { label: "Upload"; mark: "↑"; ink: root.rise; value: root.speed(map.up) }
-                Stat { label: "Connections"; value: String(root.total) }
-                Stat { label: "Memory"; value: root.memText(map.mem) }
-            }
-
-            Rectangle {
-                id: graph
-                readonly property var points: root.history
-                readonly property real peak: points.reduce((a, p) => Math.max(a, p[0], p[1]), 1024)
-                x: stats.x + stats.width + stats.spacing
-                y: stats.y
-                width: Math.max(0, map.width - x - map.pad)
-                height: stats.height
-                visible: width > root.px * 12
-                radius: root.rad
-                color: root.soft
-
-                function trace(i) {
-                    const list = points, n = list.length, w = width - 24, h = height - 30, top = peak
-                    if (n < 2) return [Qt.point(12, height - 8), Qt.point(12 + w, height - 8)]
-                    const out = []
-                    for (let k = 0; k < n; k++) out.push(Qt.point(12 + w * k / (n - 1), height - 8 - h * Math.min(1, list[k][i] / top)))
-                    return out
-                }
-
-                T { x: 12; y: 6; text: root.word("Traffic"); font.pixelSize: root.px - 3; opacity: 0.55 }
-                T { anchors.right: parent.right; anchors.rightMargin: 12; y: 6; text: root.word("peak") + " " + root.speed(graph.peak); font.pixelSize: root.px - 3; opacity: 0.55 }
-                Shape {
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: root.fall
-                        strokeWidth: 1.5
-                        fillColor: "transparent"
-                        joinStyle: ShapePath.RoundJoin
-                        PathPolyline { path: graph.trace(0) }
-                    }
-                    ShapePath {
-                        strokeColor: root.rise
-                        strokeWidth: 1.5
-                        fillColor: "transparent"
-                        joinStyle: ShapePath.RoundJoin
-                        PathPolyline { path: graph.trace(1) }
-                    }
-                }
-            }
-
-            Flickable {
-                id: flow
-                y: stats.y + stats.height + Math.round(root.px * 0.4)
-                width: parent.width
-                height: parent.height - y
-                contentHeight: Math.max(height, map.total + map.pad * 2)
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-
-                MouseArea { width: flow.width; height: flow.contentHeight; onClicked: root.detail = null }
-
-                Repeater {
-                    model: root.sections
-                    Wire {
-                        required property var modelData
-                        required property int index
-                        readonly property var st: root.store(modelData.key)
-                        width: flow.width
-                        height: flow.contentHeight
-                        fromX: map.pad + map.hostW
-                        fromY: map.hostY
-                        toX: map.nodeX
-                        toY: (map.tops[index] ?? 0) + (map.talls[index] ?? 0) / 2
-                        rx: st ? st.rxRate : 0
-                        tx: st ? st.txRate : 0
-                        ink: root.paint(modelData.color)
-                        phase: map.phase
-                        opacity: st && st.count > 0 ? 1 : 0.5
-                    }
-                }
-
-                Repeater {
-                    model: root.sections
-                    Item {
-                        id: blk
-                        required property var modelData
-                        required property int index
-                        readonly property var st: root.store(modelData.key)
-                        readonly property color ink: root.paint(modelData.color)
-                        readonly property int count: st ? st.count : 0
-                        readonly property real rx: st ? st.rxRate : 0
-                        readonly property real tx: st ? st.txRate : 0
-                        readonly property real tall: map.talls[index] ?? map.nodeH
-                        readonly property real mid: (map.tops[index] ?? 0) + tall / 2
-                        readonly property var rows: map.rowsOf(modelData.key)
-                        readonly property real rowsTop: mid - (map.lines[index] ?? 0) * map.line / 2
-                        readonly property bool picked: root.detail !== null && root.detail.section === modelData.key && root.detail.uid === ""
-                        width: flow.width
-                        height: flow.contentHeight
-
-                        Repeater {
-                            model: blk.rows.length
-                            Wire {
-                                required property int index
-                                readonly property var o: blk.rows[index] ?? null
-                                width: blk.width
-                                height: blk.height
-                                fromX: map.nodeX + map.nodeW
-                                fromY: blk.mid
-                                toX: map.listX
-                                toY: blk.rowsTop + index * map.line + map.line / 2
-                                rx: o ? o.rx : 0
-                                tx: o ? o.tx : 0
-                                ink: blk.ink
-                                phase: map.phase
-                            }
-                        }
-
-                        Rectangle {
-                            x: map.nodeX
-                            y: blk.mid - map.nodeH / 2
-                            width: map.nodeW
-                            height: map.nodeH
-                            radius: root.rad
-                            color: blk.picked ? root.glow : nodeArea.containsMouse ? root.softer : root.soft
-                            border.width: root.at(blk.modelData.key, "") ? 2 : 0
-                            border.color: root.hi
-                            Behavior on color { Tint {} }
-                            opacity: blk.count > 0 ? 1 : 0.5
-                            Rectangle {
-                                id: chip
-                                x: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.round(root.px * 2.4)
-                                height: width
-                                radius: width / 2
-                                color: Qt.alpha(blk.ink, 0.16)
-                                Text { anchors.centerIn: parent; text: root.glyph(blk.modelData.icon); font.family: root.iconFont; font.pixelSize: root.px + 1; color: blk.ink }
-                            }
-                            Column {
-                                x: chip.x + chip.width + 10
-                                width: parent.width - x - 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                T { width: parent.width; elide: Text.ElideRight; text: root.word(blk.modelData.key); font.weight: Font.DemiBold }
-                                T {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    font.pixelSize: root.px - 2
-                                    opacity: 0.6
-                                    text: blk.count === 0 ? root.word("nothing connected")
-                                        : blk.count + " " + root.word("connected") + (blk.rx + blk.tx > 0 ? "  ·  ↓ " + root.speed(blk.rx) + "  ↑ " + root.speed(blk.tx) : "")
-                                }
-                            }
-                            MouseArea { id: nodeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.pick(blk.modelData.key, "") }
-                        }
-
-                        Repeater {
-                            model: blk.rows.length
-                            Rectangle {
-                                id: rw
-                                required property int index
-                                readonly property var o: blk.rows[index] ?? null
-                                readonly property bool busy: !!o && o.rx + o.tx > 0
-                                readonly property bool picked: !!o && root.detail !== null && root.detail.section === blk.modelData.key && root.detail.uid === o.uid
-                                x: map.listX
-                                y: blk.rowsTop + index * map.line + 2
-                                width: map.listW
-                                height: map.line - 4
-                                radius: height / 2
-                                color: picked ? root.glow : rwArea.containsMouse ? root.softer : root.soft
-                                border.width: !!o && root.at(blk.modelData.key, o.uid) ? 2 : 0
-                                border.color: root.hi
-                                Behavior on color { Tint {} }
-                                Rectangle { x: 11; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: blk.ink; opacity: rw.busy ? 1 : 0.35 }
-                                T { x: 26; width: Math.max(0, rwRate.x - x - 8); anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: rw.o ? rw.o.name : "" }
-                                T {
-                                    id: rwRate
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    font.pixelSize: root.px - 2
-                                    opacity: 0.7
-                                    text: !rw.o ? "" : rw.busy ? "↓ " + root.speed(rw.o.rx) + "  ↑ " + root.speed(rw.o.tx) : rw.o.mem > 0 ? root.memText(rw.o.mem) : ""
-                                }
-                                MouseArea { id: rwArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (rw.o) root.pick(blk.modelData.key, rw.o.uid) }
-                            }
-                        }
-
-                        T {
-                            visible: blk.count > map.most
-                            x: map.listX + 26
-                            y: blk.rowsTop + blk.rows.length * map.line
-                            height: map.line
-                            verticalAlignment: Text.AlignVCenter
-                            text: "+ " + (blk.count - map.most) + " " + root.word("more")
-                            opacity: moreArea.containsMouse ? 1 : 0.55
-                            MouseArea { id: moreArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.flip() }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    x: map.pad
-                    y: map.hostY - height / 2
-                    width: map.hostW
-                    height: Math.round(root.px * 6.6)
-                    radius: root.rad
-                    color: root.soft
-                    border.width: 1
-                    border.color: Qt.alpha(root.core, 0.7)
-                    Column {
-                        anchors.centerIn: parent
-                        width: parent.width - 20
-                        spacing: 4
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.glyph("f109"); font.family: root.iconFont; font.pixelSize: root.px + 10; color: root.core }
-                        T { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.hostName; font.weight: Font.DemiBold }
-                        T { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.word("this computer"); font.pixelSize: root.px - 2; opacity: 0.6 }
-                    }
-                }
-            }
-            Scroller { view: flow }
-
-            T {
-                anchors.horizontalCenter: flow.horizontalCenter
-                y: flow.y + flow.height - Math.round(root.px * 2.4)
-                visible: root.error !== "" || !root.polled
-                text: root.error !== "" ? root.error : root.word("Reading…")
-                opacity: 0.6
-            }
-
-            Rectangle {
-                id: card
-                readonly property bool up: root.detail !== null
-                z: 10
-                width: Math.min(Math.round(root.px * 43), map.width * 0.52)
-                height: Math.min(map.height - 32, cardCol.height + 32)
-                x: up ? map.width - width - 16 : map.width + 8
-                y: 16
-                radius: root.rad
-                color: root.bg
-                border.color: root.softer
-                border.width: 1
-                Behavior on x { NumberAnimation { duration: Motion.time * 2; easing.type: Motion.ease } }
-
-                MouseArea { anchors.fill: parent; onWheel: w => {} }
-
-                Flickable {
-                    id: cardFlick
-                    x: 16
-                    y: 16
-                    width: parent.width - 32
-                    height: parent.height - 32
-                    contentHeight: cardCol.height
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    Column {
-                        id: cardCol
-                        width: parent.width
-                        spacing: 8
-                        Item {
-                            width: parent.width
-                            height: Math.max(cardChip.height, cardHead.height)
-                            Rectangle {
-                                id: cardChip
-                                width: Math.round(root.px * 2.8)
-                                height: width
-                                radius: width / 2
-                                color: Qt.alpha(map.seenInk, 0.16)
-                                Text { anchors.centerIn: parent; text: map.seenPart ? root.glyph(map.seenPart.icon) : ""; font.family: root.iconFont; font.pixelSize: root.px + 3; color: map.seenInk }
-                            }
-                            Column {
-                                id: cardHead
-                                x: cardChip.width + 12
-                                width: parent.width - x - Math.round(root.px * 2)
-                                spacing: 2
-                                T { width: parent.width; elide: Text.ElideRight; text: map.shown ? root.label(map.shown.name, map.shown.sub) + (map.row ? "" : "  · " + root.word("disconnected")) : ""; font.pixelSize: root.px + 4; font.weight: Font.DemiBold }
-                                T { width: parent.width; wrapMode: Text.Wrap; text: map.shown ? root.word(map.shown.section) + "  ·  " + map.shown.summary : ""; opacity: 0.6 }
-                            }
-                        }
-                        FieldList { width: parent.width; keyWidth: Math.round(root.px * 10); rows: root.fields(map.seen) }
-                        ProcBox { width: parent.width; owner: map.shown ? map.shown.uid : ""; list: root.procs(map.seen) }
-                    }
-                }
-                Scroller { view: cardFlick }
-                Item {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 8
-                    y: 8
-                    width: Math.round(root.px * 2)
-                    height: width
-                    Rectangle { anchors.fill: parent; radius: width / 2; color: cardShut.hovered ? root.softer : "transparent" }
-                    Text { anchors.centerIn: parent; text: root.glyph("f00d"); font.family: root.iconFont; font.pixelSize: root.px; color: root.tx; opacity: cardShut.hovered ? 1 : 0.6 }
-                    HoverHandler { id: cardShut; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.detail = null }
+                    ProcBox { width: parent.width; list: en.open ? root.procs(en.snap()) : [] }
                 }
             }
         }
@@ -1134,89 +566,226 @@ Kit {
 
             Item {
                 id: face
+                readonly property real headH: Math.round(root.px * 3.4)
+                readonly property real statH: Math.round(root.px * 5.4)
+                readonly property real railW: Math.round(root.px * Math.max(10, root.s("connections_ListWidth")))
+                readonly property real footH: Math.round(root.px * 2.6)
                 anchors.fill: parent
                 focus: true
-                Keys.onEscapePressed: root.back()
+                Keys.onEscapePressed: root.open = false
+                Keys.onTabPressed: root.turn(1)
+                Keys.onBacktabPressed: root.turn(-1)
                 Keys.onPressed: e => {
                     const k = root.arrows[e.key]
-                    if (!k || !view.item || typeof view.item.nav !== "function") return
-                    root.keys = true
-                    view.item.nav(k)
+                    if (!k) return
+                    root.nav(k)
                     e.accepted = true
                 }
-                Keys.onTabPressed: root.flip()
                 Component.onCompleted: forceActiveFocus()
 
                 Item {
-                    id: crown
-                    x: 20
-                    width: parent.width - 40
-                    height: Math.round(root.px * 4.4)
+                    id: head
+                    width: parent.width
+                    height: face.headH
+                    T { x: 20; anchors.verticalCenter: parent.verticalCenter; text: root.word(root.s("connections_Title")); font.pixelSize: root.px + 1; font.bold: true; font.letterSpacing: 2 }
+                    T { anchors.right: shut.left; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: root.hostName; opacity: 0.5 }
+                    Rectangle {
+                        id: shut
+                        width: parent.height
+                        height: parent.height
+                        x: parent.width - width
+                        color: shutArea.containsMouse ? root.tx : "transparent"
+                        Icon { anchors.centerIn: parent; source: "close"; size: root.px; color: shutArea.containsMouse ? root.bg : root.tx }
+                        MouseArea { id: shutArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.open = false }
+                    }
+                    Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: root.line }
+                }
+
+                Item {
+                    id: strip
+                    y: face.headH
+                    width: parent.width
+                    height: face.statH
 
                     Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: root.glyph(root.s("connections_Icon")); font.family: root.iconFont; font.pixelSize: root.px + 11; color: root.mark }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: root.word(root.s("connections_Title")); font.family: root.font; font.pixelSize: root.px + 2; font.weight: Font.DemiBold; font.letterSpacing: 1; color: root.tx }
+                        id: stats
+                        height: parent.height
+                        Stat { height: parent.height; label: "Download"; mark: "↓"; ink: root.fall; value: root.speed(root.down) }
+                        Stat { height: parent.height; label: "Upload"; mark: "↑"; ink: root.rise; value: root.speed(root.up) }
+                        Stat { height: parent.height; label: "Connected"; value: String(root.total) }
+                        Stat { height: parent.height; label: "Memory"; value: root.memText(root.memory) }
                     }
-                    Row {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 14
-                        T { anchors.verticalCenter: parent.verticalCenter; opacity: 0.6; text: root.hostName + "  ·  " + root.total + " " + root.word("connections") }
-                        Pill {
-                            anchors.verticalCenter: parent.verticalCenter
-                            icon: root.glyph(root.chart ? "f03a" : "f0e8")
-                            label: root.chart ? root.word("List view") : root.word("Overview")
-                            onTapped: root.flip()
+                    Item {
+                        id: graph
+                        readonly property var points: root.history
+                        readonly property real peak: points.reduce((a, p) => Math.max(a, p[0], p[1]), 1024)
+                        x: stats.width
+                        width: Math.max(0, parent.width - x)
+                        height: parent.height
+                        visible: root.s("connections_Graph") && width > root.px * 12
+
+                        function trace(i) {
+                            const list = points, n = list.length, w = width - 28, h = height - 34, top = peak
+                            if (n < 2) return [Qt.point(14, height - 10), Qt.point(14 + w, height - 10)]
+                            const out = []
+                            for (let k = 0; k < n; k++) out.push(Qt.point(14 + w * k / (n - 1), height - 10 - h * Math.min(1, list[k][i] / top)))
+                            return out
                         }
-                        Item {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.round(root.px * 2.4)
-                            height: width
-                            Rectangle { anchors.fill: parent; radius: width / 2; color: shut.hovered ? "#e06c75" : "transparent" }
-                            Text { anchors.centerIn: parent; text: ""; font.family: root.iconFont; font.pixelSize: root.px + 1; color: shut.hovered ? "#ffffff" : root.tx }
-                            HoverHandler { id: shut }
-                            TapHandler { onTapped: root.open = false }
+
+                        Cap { x: 14; y: 8; text: root.word("Traffic").toUpperCase() }
+                        Cap { anchors.right: parent.right; anchors.rightMargin: 14; y: 8; text: root.word("peak") + " " + root.speed(graph.peak) }
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeColor: root.themed ? root.rise : Qt.rgba(root.tx.r, root.tx.g, root.tx.b, 0.4)
+                                strokeWidth: 1
+                                fillColor: "transparent"
+                                joinStyle: ShapePath.RoundJoin
+                                PathPolyline { path: graph.trace(1) }
+                            }
+                            ShapePath {
+                                strokeColor: root.fall
+                                strokeWidth: 1.5
+                                fillColor: "transparent"
+                                joinStyle: ShapePath.RoundJoin
+                                PathPolyline { path: graph.trace(0) }
+                            }
+                        }
+                    }
+                    Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: root.line }
+                }
+
+                Item {
+                    id: rail
+                    y: strip.y + strip.height
+                    width: face.railW
+                    height: foot.y - y
+
+                    Column {
+                        y: 8
+                        width: parent.width
+                        Repeater {
+                            model: root.tabs
+                            Rectangle {
+                                id: tabRow
+                                required property string modelData
+                                readonly property bool on: root.tab === modelData
+                                readonly property int amount: root.count(modelData)
+                                readonly property color ink: on ? root.bg : root.tx
+                                width: rail.width
+                                height: Math.round(root.rowH * 1.15)
+                                color: on ? root.hi : tabArea.containsMouse ? root.soft : "transparent"
+                                T { x: 20; width: parent.width - x - tabNum.width - 24; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: root.word(tabRow.modelData); color: tabRow.ink; font.bold: tabRow.on; opacity: tabRow.on || tabRow.amount > 0 ? 1 : 0.45 }
+                                T { id: tabNum; anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: String(tabRow.amount); color: tabRow.ink; opacity: tabRow.on ? 1 : 0.5 }
+                                MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; onClicked: { root.cur = null; root.save("connections_Tab", tabRow.modelData) } }
+                            }
                         }
                     }
                 }
-                Rectangle {
-                    x: 10
-                    y: crown.height
-                    width: parent.width - 20
-                    height: foot.y - y
-                    radius: root.rad * 1.6
-                    color: root.pane
-                }
-                NumberAnimation { id: rise; target: view; property: "opacity"; from: 0; to: 1; duration: Motion.time * 2; easing.type: Motion.ease }
-                Loader {
-                    id: view
-                    onLoaded: rise.restart()
-                    x: 10
-                    y: crown.height
-                    width: parent.width - 20
-                    height: foot.y - y
-                    clip: true
-                    sourceComponent: root.chart ? overC : listC
+                Rectangle { x: face.railW; y: rail.y; width: 1; height: rail.height; color: root.line }
+
+                Item {
+                    id: body
+                    x: face.railW + 1
+                    y: rail.y
+                    width: parent.width - x
+                    height: rail.height
+
+                    Item {
+                        id: cols
+                        width: parent.width
+                        height: root.rowH
+                        Cap { x: 34; anchors.verticalCenter: parent.verticalCenter; text: root.word("Name").toUpperCase() }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 14
+                            Cap { width: root.colMem; horizontalAlignment: Text.AlignRight; text: root.word("Memory").toUpperCase() }
+                            Cap { width: root.colRate; horizontalAlignment: Text.AlignRight; text: root.word("Download").toUpperCase() }
+                            Cap { width: root.colRate; horizontalAlignment: Text.AlignRight; text: root.word("Upload").toUpperCase() }
+                            Cap { width: root.colAge; horizontalAlignment: Text.AlignRight; text: root.word("Time").toUpperCase() }
+                        }
+                        Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: root.line }
+                    }
+
+                    Connections {
+                        target: root
+                        function onBring(item) {
+                            const y = item.mapToItem(flow.contentItem, 0, 0).y, end = Math.max(0, flow.contentHeight - flow.height)
+                            if (y < flow.contentY) flow.contentY = Math.max(0, y - 8)
+                            else if (y + root.rowH > flow.contentY + flow.height) flow.contentY = Math.min(end, y + root.rowH + 8 - flow.height)
+                        }
+                    }
+                    Flickable {
+                        id: flow
+                        y: cols.height
+                        width: parent.width - (thumb.visible ? thumb.width : 0)
+                        height: parent.height - y
+                        contentHeight: flowCol.height + 12
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: flowCol
+                            width: flow.width
+
+                            Repeater {
+                                model: root.listed
+                                Column {
+                                    id: block
+                                    required property var modelData
+                                    readonly property var st: root.store(modelData.key)
+                                    readonly property int amount: st ? st.count : 0
+                                    width: flowCol.width
+                                    visible: root.tab !== "All" || amount > 0
+
+                                    Item {
+                                        visible: root.tab === "All"
+                                        width: parent.width
+                                        height: visible ? Math.round(root.rowH * 1.3) : 0
+                                        Text { x: 14; y: parent.height - height - 5; text: root.glyph(block.modelData.icon); font.family: root.iconFont; font.pixelSize: root.px - 1; color: root.tx; opacity: 0.5 }
+                                        Cap { x: 34; y: parent.height - height - 5; text: root.word(block.modelData.key).toUpperCase() + "  " + block.amount }
+                                    }
+                                    Repeater {
+                                        model: block.st ? block.st.items : null
+                                        Entry { width: block.width; section: block.modelData.key }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Scroller { view: flow }
+                    Rectangle {
+                        id: thumb
+                        visible: flow.contentHeight > flow.height + 1
+                        width: 4
+                        x: parent.width - width
+                        y: flow.y + Math.round(flow.visibleArea.yPosition * flow.height)
+                        height: Math.max(root.rowH, Math.round(flow.visibleArea.heightRatio * flow.height))
+                        color: root.tx
+                        opacity: 0.5
+                    }
+                    T {
+                        visible: root.error !== "" || !root.polled || root.count(root.tab) === 0
+                        x: 34
+                        y: flow.y + Math.round(root.px * 0.8)
+                        width: parent.width - 48
+                        wrapMode: Text.Wrap
+                        text: root.error !== "" ? root.error : !root.polled ? root.word("Reading…") : root.word("nothing connected")
+                        opacity: 0.45
+                    }
                 }
 
                 Item {
                     id: foot
-                    x: 20
                     y: parent.height - height
-                    width: parent.width - 40
-                    height: Math.round(root.px * 2.6)
-                    T {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - footNote.implicitWidth - 20
-                        elide: Text.ElideRight
-                        opacity: 0.5
-                        text: root.error !== "" && !root.chart ? root.error : root.chart
-                            ? root.word("click a group or a connection for details")
-                            : root.word("click a row for details") + "  ·  " + root.word("process bandwidth counts TCP only")
-                    }
-                    T { id: footNote; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; opacity: 0.5; text: root.word("updates every") + " " + Math.max(500, root.s("connections_Interval")) / 1000 + " s  ·  Tab: " + (root.chart ? root.word("List view") : root.word("Overview")) }
+                    width: parent.width
+                    height: face.footH
+                    Rectangle { width: parent.width; height: 1; color: root.line }
+                    T { x: 20; anchors.verticalCenter: parent.verticalCenter; width: parent.width - footNote.implicitWidth - 54; elide: Text.ElideRight; opacity: 0.45; font.pixelSize: root.px - 1; text: root.word("click a row for details") + "  ·  " + root.word("process bandwidth counts TCP only") }
+                    T { id: footNote; anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.45; font.pixelSize: root.px - 1; text: root.word("updates every") + " " + Math.max(500, root.s("connections_Interval")) / 1000 + " s" }
                 }
             }
         }

@@ -861,6 +861,14 @@ Kit {
     }
 
     GlobalShortcut { appid: "ai"; name: "toggle"; onPressed: root.toggle() }
+    Connections {
+        target: Reveal
+        function onStage(name, on) {
+            if (name !== "ai" || !root.s("ai_Show")) return
+            if (on && !root.open) root.show("left")
+            else if (!on && root.open) root.open = false
+        }
+    }
 
     IpcHandler {
         target: "ai"

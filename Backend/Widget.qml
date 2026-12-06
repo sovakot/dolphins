@@ -71,9 +71,9 @@ Item {
     y: vert ? fitAt : 0
     width: vert ? base : fitLen
     height: vert ? fitLen : base
-    Behavior on x { enabled: !widget.bar || !widget.bar.turning; Glide {} }
-    Behavior on y { enabled: !widget.bar || !widget.bar.turning; Glide {} }
-    Behavior on unit { Glide {} }
+    Behavior on x { enabled: (!widget.bar || !widget.bar.turning) && !Reveal.held; Glide {} }
+    Behavior on y { enabled: (!widget.bar || !widget.bar.turning) && !Reveal.held; Glide {} }
+    Behavior on unit { enabled: !Reveal.held; Glide {} }
     Behavior on ink { Tint {} }
     Component.onCompleted: bar.register(key, widget)
     Component.onDestruction: bar.unregister(key)

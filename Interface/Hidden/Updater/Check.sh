@@ -618,6 +618,20 @@ if on connections_Show; then
     need ip iproute2 "Network Connections reads addresses and the programs that use the network with ip and ss."
 fi
 
+if on share_Show; then
+    if need python3 python "File Sharing copies files between your computers with a Python script."; then
+        python3 -c 'import ssl, sys; sys.exit(0 if hasattr(ssl.SSLContext, "set_psk_server_callback") else 1)' 2>/dev/null || out share-python "Python is too old for File Sharing" "File Sharing protects its connections with a part of Python that exists from version 3.13 on. This computer has $(python3 -V 2>&1)." "1. Open a terminal.\n2. Run: sudo pacman -Syu\n3. Reload Dolphin." "" ""
+    fi
+    [ -f "$root/Interface/Binded/File Sharing/Share.py" ] || out gone-Share.py "Share.py is missing" "Interface/Binded/File Sharing/FileSharing.qml needs Share.py, which is not in the Dolphin folder, so File Sharing cannot start." "$restore" "" ""
+    sp=$(val share_Port 47800)
+    case "$sp" in ""|*[!0-9]*) sp=47800 ;; esac
+    if have firewall-cmd && systemctl is-active --quiet firewalld 2>/dev/null; then
+        firewall-cmd --quiet --query-port="$sp/tcp" 2>/dev/null || out share-firewall "The firewall blocks File Sharing" "firewalld is running and port $sp is closed, so your other computers cannot reach this one." "Opens port $sp for TCP and UDP in firewalld, now and after a restart. It asks for your password." "Changes System" "pkexec sh -c 'firewall-cmd --permanent --add-port=$sp/tcp --add-port=$sp/udp && firewall-cmd --reload'"
+    elif have ufw && systemctl is-active --quiet ufw 2>/dev/null && [ -r /etc/ufw/user.rules ]; then
+        grep -qs -- "--dport $sp " /etc/ufw/user.rules || out share-firewall "The firewall blocks File Sharing" "ufw is running and port $sp is closed, so your other computers cannot reach this one." "Opens port $sp for TCP and UDP in ufw. It asks for your password." "Changes System" "pkexec sh -c 'ufw allow $sp/tcp && ufw allow $sp/udp'"
+    fi
+fi
+
 on media_Show && need cava cava "The Media Player draws its sound bars with cava. Without it the window still opens and plays, but the bars stay still."
 
 if [ "$(val hyprai_Show false)" = true ]; then

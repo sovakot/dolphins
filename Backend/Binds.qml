@@ -7,8 +7,8 @@ Singleton {
 
     readonly property string file: (Quickshell.env("XDG_CONFIG_HOME") || String(Quickshell.env("HOME") ?? "") + "/.config") + "/hypr/hyprland.lua"
     readonly property var actions: ({
-        "session:toggle": "Session menu", "ai:toggle": "AI window", "settings:toggle": "Snoopy Settings", "taskmanager:toggle": "Snoopy Manager", "connections:toggle": "Network Connections",
-        "updater:toggle": "Updater", "media:toggle": "Media Player", "cheatsheet:toggle": "Cheat sheet", "wallpaper:next": "Next wallpaper", "snip:toggle": "Screenshot", "editor:toggle": "Editor", "overview:toggle": "Window view", "lockscreen:lock": "Lock the screen", "poodlebar:search": "App search",
+        "session:toggle": "Session menu", "ai:toggle": "AI window", "settings:toggle": "Snoopy Settings", "taskmanager:toggle": "Snoopy Manager", "connections:toggle": "Network Connections", "share:toggle": "File Sharing",
+        "updater:toggle": "Updater", "media:toggle": "Media Player", "cheatsheet:toggle": "Cheat sheet", "wallpaper:next": "Next wallpaper", "snip:toggle": "Screenshot", "snip:screen": "Screenshot to a folder", "editor:toggle": "Editor", "overview:toggle": "Window view", "lockscreen:lock": "Lock the screen", "poodlebar:search": "App search",
         "brightnessbar:show": "Brightness bar", "soundbar:show": "Sound bar", "catbar:left": "Catbar left", "catbar:right": "Catbar right",
         "catbar:up": "Catbar up", "catbar:down": "Catbar down", "catbar:enter": "Catbar select"
     })

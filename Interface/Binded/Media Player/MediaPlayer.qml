@@ -308,6 +308,11 @@ Kit {
     Connections {
         target: Reveal
         function onPlayer() { if (root.s("media_Show") && !root.open) root.show() }
+        function onStage(name, on) {
+            if (name !== "media" || !root.s("media_Show")) return
+            if (on && !root.open) root.show()
+            else if (!on && root.open) root.open = false
+        }
     }
     IpcHandler {
         target: "media"

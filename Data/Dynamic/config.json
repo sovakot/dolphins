@@ -39,7 +39,6 @@
     "media_Sync" : 70,
     "widget_MediaPosition" : 7.1,
     "widget_MediaScale" : 1,
-    "connections_View" : "overview",
     "connections_Show" : true,
     "dolphin_Theme" : "Default",
     "dolphin_Language" : "en",
@@ -63,7 +62,6 @@
     "dolphin_EditorDefault" : "vscodium",
 
     "updater_Show" : true,
-    "updater_Icon" : "f233",
     "updater_IconSize" : 0.022,
     "updater_TextSize" : 13,
     "updater_Width" : 0.26,
@@ -851,7 +849,6 @@
     "media_Framerate" : 600,
     "snip_Icon" : "f0a6b",
     "snip_DimColor" : "Text",
-    "snip_IconRim" : false,
-    "editor_Snap" : 1
+    "snip_IconRim" : false
 
 }

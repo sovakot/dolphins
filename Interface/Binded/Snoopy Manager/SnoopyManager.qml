@@ -289,6 +289,14 @@ Kit {
     Timer { interval: 3000; running: root.open && !root.snap; onTriggered: root.late = true }
 
     GlobalShortcut { appid: "taskmanager"; name: "toggle"; onPressed: root.toggle() }
+    Connections {
+        target: Reveal
+        function onStage(name, on) {
+            if (name !== "manager" || !root.s("manager_Show")) return
+            if (on && !root.open) root.show()
+            else if (!on && root.open) root.open = false
+        }
+    }
 
     IpcHandler {
         target: "taskmanager"

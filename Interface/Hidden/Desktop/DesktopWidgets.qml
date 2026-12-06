@@ -37,6 +37,7 @@ Kit {
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? null
     readonly property var parts: ({ Greeting: greetC, Clock: clockC, Date: dateC, Weather: weatherC, Battery: batteryC, Media: mediaC })
 
+    function lv(k) { const v = Reveal.live[k]; return v !== undefined ? v : s(k) }
     function shows(name) { return s("desktop_" + name) === true && !!parts[name] }
 
     onTickingChanged: Now.seconds("desktop", ticking)
@@ -277,7 +278,7 @@ Kit {
         PanelWindow {
             id: win
             required property var modelData
-            readonly property real unit: Math.min(width, height) * 0.02 * Math.max(0.2, root.s("desktop_Scale"))
+            readonly property real unit: Math.min(width, height) * 0.02 * Math.max(0.2, root.lv("desktop_Scale"))
             screen: modelData
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
@@ -290,12 +291,12 @@ Kit {
 
             Column {
                 id: stack
-                x: Math.round(Math.max(0, Math.min(win.width - width, win.width * root.s("desktop_X") - width / 2)))
-                y: Math.round(Math.max(0, Math.min(win.height - height, win.height * root.s("desktop_Y") - height / 2)))
+                x: Math.round(Math.max(0, Math.min(win.width - width, win.width * root.lv("desktop_X") - width / 2)))
+                y: Math.round(Math.max(0, Math.min(win.height - height, win.height * root.lv("desktop_Y") - height / 2)))
                 spacing: win.unit * Math.max(0, root.s("desktop_Spacing"))
                 opacity: Math.max(0, Math.min(1, root.s("desktop_Opacity"))) * Reveal.glass
-                Behavior on x { Glide {} }
-                Behavior on y { Glide {} }
+                Behavior on x { enabled: !Reveal.held; Glide {} }
+                Behavior on y { enabled: !Reveal.held; Glide {} }
 
                 Repeater {
                     model: root.s("desktop_Order").filter(n => root.shows(n))

@@ -297,6 +297,7 @@ hl.bind(mainMod .. " + D", hl.dsp.window.fullscreen({ action = "toggle", mode = 
 hl.bind(mainMod .. " + A", hl.dsp.global("ai:toggle"))
 hl.bind(mainMod .. " + I", hl.dsp.global("settings:toggle"))
 hl.bind(mainMod .. " + Z", hl.dsp.global("connections:toggle"))
+hl.bind(mainMod .. " + SHIFT + Z", hl.dsp.global("share:toggle"))
 hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("kitty -d ~/roblox ~/.local/bin/claude --continue"))
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.global("taskmanager:toggle"))
 local superClean = false
@@ -328,6 +329,7 @@ hl.bind(mainMod .. " + G", hl.dsp.global("wallpaper:next"), { repeating = true }
 hl.bind(mainMod .. " + comma", hl.dsp.exec_cmd([[for p in $(pgrep -x mpv); do grep -qa lan /proc/$p/cmdline && kill $p; done; mpv --window-maximized=yes "$HOME/Dolphin/Data/Static/Videos/zima.mp4"]]))
 hl.bind(mainMod .. " + period", hl.dsp.exec_cmd("pkill -INT -f 'Downloads/rec-[0-9]' || ffmpeg -f pulse -i @DEFAULT_MONITOR@ -c:a libmp3lame -q:a 2 ~/Downloads/rec-$(date +%F_%H-%M-%S).mp3"))
 hl.bind("Print", hl.dsp.global("snip:toggle"))
+hl.bind(mainMod .. " + Print", hl.dsp.global("snip:screen"))
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",   hl.dsp.global("catbar:left"),  { repeating = true })
@@ -484,7 +486,6 @@ hl.window_rule({
     name   = "dolphin-taskmanager",
     match  = { title = "^dolphin-taskmanager$" },
     float  = true,
-    size   = "monitor_w*0.5 monitor_h*0.65",
     center = true,
 })
 
@@ -492,7 +493,6 @@ hl.window_rule({
     name   = "dolphin-connections",
     match  = { title = "^dolphin-connections$" },
     float  = true,
-    size   = "monitor_w*" .. snoopy("connections_Width", 0.6) .. " monitor_h*" .. snoopy("connections_Height", 0.72),
     center = true,
 })
 
@@ -500,7 +500,6 @@ hl.window_rule({
     name   = "dolphin-media",
     match  = { title = "^dolphin-media$" },
     float  = true,
-    size   = "monitor_w*" .. snoopy("media_Width", 0.3) .. " monitor_h*" .. snoopy("media_Height", 0.7),
     center = true,
 })
 
@@ -517,3 +516,10 @@ hl.window_rule({
 --     border_color = "rgba(ffffffff)",
 -- })
 
+
+hl.window_rule({
+    name   = "dolphin-share",
+    match  = { title = "^dolphin-share$" },
+    float  = true,
+    center = true,
+})

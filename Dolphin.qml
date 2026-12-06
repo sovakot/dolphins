@@ -21,6 +21,7 @@ import "Interface/Binded/Lockscreen"
 import "Interface/Binded/AI Model"
 import "Interface/Binded/Snoopy Manager"
 import "Interface/Binded/Network Connections"
+import "Interface/Binded/File Sharing"
 import "Interface/Binded/Dolphin Hyprland Settings"
 
 ShellRoot {
@@ -41,6 +42,7 @@ ShellRoot {
     AIModel {}
     SnoopyManager {}
     NetworkConnections {}
+    FileSharing {}
     SnoopySettings {}
     DesktopWidgets {}
     Editor { bar: cat; panel: catPanel }
