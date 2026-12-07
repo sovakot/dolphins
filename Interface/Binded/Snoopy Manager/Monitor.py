@@ -139,21 +139,23 @@ def net():
     return rx, tx, name
 
 
-def gpu(found, smi):
-    for d, label in found:
-        busy = number(d + "/gpu_busy_percent")
-        if busy is None:
-            continue
-        return {"name": label, "busy": busy, "used": (number(d + "/mem_info_vram_used") or 0) // 1024,
-                "total": (number(d + "/mem_info_vram_total") or 0) // 1024}
+def gpu(found, smi, deep):
     if smi:
+        if not deep:
+            return None
         try:
             out = subprocess.run([smi, "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
                                  capture_output=True, text=True, timeout=1).stdout.splitlines()
             p = [float(x) for x in out[0].split(",")]
             return {"name": "NVIDIA", "busy": p[0], "used": int(p[1] * 1024), "total": int(p[2] * 1024)}
         except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-            return None
+            pass
+    for d, label in found:
+        busy = number(d + "/gpu_busy_percent")
+        if busy is None:
+            continue
+        return {"name": label, "busy": busy, "used": (number(d + "/mem_info_vram_used") or 0) // 1024,
+                "total": (number(d + "/mem_info_vram_total") or 0) // 1024}
     return None
 
 
@@ -317,7 +319,7 @@ def main():
             "disk": {"read": max(0, nowDisk[0] - lastDisk[0]) / dt, "write": max(0, nowDisk[1] - lastDisk[1]) / dt,
                      "busy": round(max(0.0, min(100.0, (nowDisk[2] - lastDisk[2]) / (dt * 10.0))), 1), "size": size, "used": taken},
             "net": {"rx": max(0, nowNet[0] - lastNet[0]) / dt, "tx": max(0, nowNet[1] - lastNet[1]) / dt, "name": nowNet[2]},
-            "gpu": gpu(found, smi if mode != "light" else None),
+            "gpu": gpu(found, smi, mode != "light"),
             "up": int(float((text("/proc/uptime").split() or ["0"])[0])),
         }
         if mode != "light":
