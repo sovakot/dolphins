@@ -1,0 +1,19 @@
+[General]
+Version=202
+ViewPropsTimestamp=2026,10,26,16,25,17.437
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
+
+[MainWindow]
+MenuBar=Disabled
+
+[Notification Messages]
+ConfirmRenameFileType=false
+
+[PreviewSettings]
+Plugins=directorythumbnail,svgthumbnail,opendocumentthumbnail,windowsimagethumbnail,comicbookthumbnail,imagethumbnail,fontthumbnail,cursorthumbnail,kraorathumbnail,windowsexethumbnail,jpegthumbnail,djvuthumbnail,ebookthumbnail,appimagethumbnail,exrthumbnail,audiothumbnail,glycin-svg,glycin-image-rs,glycin-heif,glycin-jxl
+
+[Search]
+Location=Everywhere

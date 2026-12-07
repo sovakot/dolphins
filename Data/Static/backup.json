@@ -59,7 +59,7 @@
     "updater_Notify" : true,
     "updater_Fixed" : [],
     "updater_Ignored" : [],
-    "updater_Carry" : ["kitty", "rofi", "hypr/hypridle.conf"],
+    "updater_Carry" : ["kitty", "rofi", "hypr/hypridle.conf", "dolphinrc", "Kvantum"],
     "updater_SplashTheme" : "custom",
     "updater_SplashOnShutdown" : false,
     "updater_Terminal" : "kitty -e",
