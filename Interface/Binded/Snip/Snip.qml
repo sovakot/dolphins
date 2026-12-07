@@ -12,12 +12,13 @@ Kit {
         snip_Show: true, snip_Icon: "scissors", snip_IconScale: 1.6, snip_IconAngle: 0, snip_IconColor: "Text", snip_IconRim: true, snip_Dim: 0.4, snip_DimColor: "#000000",
         snip_BorderColor: "Active", snip_BorderSize: 2, snip_Radius: 6, snip_Size: true, snip_Folder: "", snip_Delay: 80,
         snip_Smart: true, snip_Content: true, snip_SmartMin: 48, snip_Detail: 0.5, snip_Edge: 6, snip_Guides: true, snip_Labels: true, snip_Wait: 500,
-        snip_ScreenFolder: "~/Pictures/Screenshots", snip_ScreenName: "Screenshot_%F_%H-%M-%S", snip_ScreenCopy: true, snip_ScreenNotify: true
+        snip_ScreenFolder: "~/Pictures/Screenshots", snip_ScreenName: "Screenshot_%F_%H-%M-%S", snip_ScreenSelect: true, snip_ScreenCopy: true, snip_ScreenNotify: true
     })
 
     property bool open: false
     property bool seeking: false
     property bool blind: false
+    property bool keeping: false
     property var shot: null
     property var regions: []
     readonly property var monitor: Hyprland.focusedMonitor
@@ -28,25 +29,31 @@ Kit {
     readonly property color ink: col(s("snip_IconColor"))
     readonly property color rim: 0.299 * ink.r + 0.587 * ink.g + 0.114 * ink.b > 0.5 ? "#000000" : "#ffffff"
     readonly property string folder: place(s("snip_Folder"))
+    readonly property string saver: "mkdir -p \"$1\" && f=\"$1/$(date +\"$2\").png\" && grim ${4:+\"$3\" \"$4\"} \"$f\" && printf '%s\\n' \"$f\" && { [ \"$5\" != 1 ] || wl-copy --type image/png < \"$f\" >/dev/null 2>&1; }"
 
     function place(v) {
         const f = String(v).trim().replace(/\/+$/, "")
         return f === "" || f.startsWith("/") ? f : String(Quickshell.env("HOME") ?? "") + "/" + f.replace(/^~?\/*/, "")
     }
-    function whole() {
-        if (!s("snip_Show") || full.running || open || seeking) return
-        full.command = ["sh", "-c", "mkdir -p \"$1\" && f=\"$1/$(date +\"$2\").png\" && grim ${3:+-o \"$3\"} \"$f\" && printf '%s\\n' \"$f\" && { [ \"$4\" != 1 ] || wl-copy --type image/png < \"$f\" >/dev/null 2>&1; }",
-            "snip", place(s("snip_ScreenFolder")) || place("~/Pictures/Screenshots"), String(s("snip_ScreenName")) || "Screenshot_%F_%H-%M-%S", String(monitor?.name ?? ""), s("snip_ScreenCopy") ? "1" : "0"]
+    function save(flag, value) {
+        full.command = ["sh", "-c", saver, "snip", place(s("snip_ScreenFolder")) || place("~/Pictures/Screenshots"), String(s("snip_ScreenName")) || "Screenshot_%F_%H-%M-%S", flag, String(value), s("snip_ScreenCopy") ? "1" : "0"]
         full.running = true
+    }
+    function whole() {
+        if (!s("snip_Show") || full.running || grab.running) return
+        if (s("snip_ScreenSelect")) start(true)
+        else if (!open && !seeking) save("-o", monitor?.name ?? "")
     }
     function wrote(file) {
         if (file === "") Quickshell.execDetached(["notify-send", "-a", "Dolphin", "-u", "critical", word("The screenshot was not saved"), word("Set another folder in Snoopy Settings, Interface, Screenshot")])
         else if (s("snip_ScreenNotify")) Quickshell.execDetached(["notify-send", "-a", "Dolphin", "-i", file, word("Screenshot saved"), file])
     }
 
-    function toggle() {
+    function toggle() { start(false) }
+    function start(keep) {
         if (!s("snip_Show")) return
         if (open || seeking) { shut(); return }
+        keeping = keep
         regions = []
         if (!s("snip_Smart") || !monitor) { open = true; return }
         const k = monitor.scale > 0 ? monitor.scale : 1
@@ -60,6 +67,7 @@ Kit {
         open = false
         seeking = false
         blind = false
+        keeping = false
         wait.stop()
         patience.stop()
         lapse.stop()
@@ -83,7 +91,7 @@ Kit {
     }
     function take(x, y, w, h) {
         if (blind) return
-        if (w < 4 || h < 4 || grab.running) { shut(); return }
+        if (w < 4 || h < 4 || grab.running || full.running) { shut(); return }
         shot = Math.round((monitor?.x ?? 0) + x) + "," + Math.round((monitor?.y ?? 0) + y) + " " + Math.round(w) + "x" + Math.round(h)
         blind = true
         wait.restart()
@@ -95,6 +103,7 @@ Kit {
         id: wait
         interval: Math.max(20, root.s("snip_Delay"))
         onTriggered: {
+            if (root.keeping) { root.save("-g", root.shot); return }
             grab.command = ["sh", "-c", "if [ -n \"$2\" ]; then mkdir -p \"$2\" && f=\"$2/snip-$(date +%F_%H-%M-%S).png\" && grim -g \"$1\" \"$f\" && wl-copy --type image/png < \"$f\"; else grim -g \"$1\" - | wl-copy --type image/png; fi", "snip", root.shot, root.folder]
             grab.running = true
         }
@@ -110,6 +119,7 @@ Kit {
     Process {
         id: full
         stdout: StdioCollector { onStreamFinished: root.wrote(text.trim()) }
+        onExited: (exitCode, exitStatus) => { if (root.blind) root.shut() }
     }
 
     GlobalShortcut { appid: "snip"; name: "toggle"; onPressed: root.toggle() }
@@ -239,7 +249,7 @@ Kit {
                         pad.held = false
                         if (pad.drawn) root.take(pad.rx, pad.ry, pad.rw, pad.rh)
                         else if (pad.aim) root.take(pad.aim.x, pad.aim.y, pad.aim.w, pad.aim.h)
-                        else root.shut()
+                        else root.take(0, 0, pad.width, pad.height)
                     }
                 }
                 Item {

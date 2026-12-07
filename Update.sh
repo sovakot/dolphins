@@ -3,9 +3,11 @@ root=$(cd "$(dirname "$0")" && pwd)
 hypr="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 cfg="$root/Data/Dynamic/config.json"
 repo="${DOLPHIN_REPO:-/Dolphins}"
-note="${DOLPHIN_NOTE:-Dolphin: File Sharing, new Network Connections, Updater and Editor}"
+url="${DOLPHIN_URL:-https://github.com/sovakot/dolphins}"
+note="${DOLPHIN_NOTE:-Dolphin: File Sharing as a file explorer, with confirm and progress}"
+mode="${1:-}"
 push=1
-[ "$1" = nopush ] && push=0
+[ "$mode" = nopush ] && push=0
 old="Data/Settings.txt
 Backend/Glyph.qml
 Dolphin Hypr AI/HyprAI.rs
@@ -56,6 +58,37 @@ tidy() {
     sed -i -zE 's/,([[:space:]]*\}[[:space:]]*)$/\1/' "$1"
 }
 
+fresh() {
+    [ -f "$1" ] || return 0
+    m="$(dirname "$1")/share.v2"
+    [ -f "$m" ] && return 0
+    sed -i -E '/^[[:space:]]*"share_(FollowTheme|Title|Width|Height)"[[:space:]]*:/d' "$1"
+    sed -i -zE 's/,([[:space:]]*\}[[:space:]]*)$/\1/' "$1"
+    : > "$m"
+}
+
+pull() {
+    have git || { echo "git is not installed."; exit 1; }
+    src="$url"
+    for d in "$root" "$repo"; do
+        [ -d "$d/.git" ] || continue
+        r=$(git -C "$d" remote get-url origin 2>/dev/null)
+        [ -n "$r" ] && { src="$r"; break; }
+    done
+    tmp=$(mktemp -d) || exit 1
+    say "Newest Dolphin from $src"
+    git clone -q --depth 1 "$src" "$tmp/d" || { rm -rf "$tmp"; echo "The download did not work."; exit 1; }
+    [ -f "$tmp/d/Dolphin.qml" ] || { rm -rf "$tmp"; echo "That copy is not Dolphin."; exit 1; }
+    printf '%s\n' "$code" | while IFS= read -r f; do
+        case "$f" in hyprland.lua|config|system) continue ;; esac
+        [ -e "$tmp/d/$f" ] && printf '%s\n' "$f"
+    done > "$tmp/list"
+    (cd "$tmp/d" && tar -cf - -T "$tmp/list") | tar -xf - -C "$root" || { rm -rf "$tmp"; echo "The copy did not work."; exit 1; }
+    rm -rf "$tmp"
+    echo "Done."
+    exec sh "$root/Update.sh" local
+}
+
 lua() {
     f="$1"
     [ -f "$f" ] || return 0
@@ -90,10 +123,12 @@ lua() {
 
 [ "$(id -u)" = 0 ] && { echo "Run this as your own user, not as root."; exit 1; }
 [ -f "$root/Dolphin.qml" ] || { echo "Dolphin is not complete: $root/Dolphin.qml is missing."; exit 1; }
+[ "$mode" = pull ] && pull
 
 say "Old files"
 clean "$root"
 tidy "$cfg"
+fresh "$cfg"
 chmod +x "$root/Install.sh" "$root/Update.sh" "$root/Interface/Binded/File Sharing/Share.py" 2>/dev/null
 echo "Done."
 
@@ -119,6 +154,7 @@ if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then
     fi
 fi
 
+[ "$mode" = local ] && { printf '\nFinished.\n'; exit 0; }
 [ "$repo" != "$root" ] && [ -d "$repo/.git" ] || { printf '\nNo git copy at %s. Finished.\n' "$repo"; exit 0; }
 have git || { printf '\ngit is not installed. Finished.\n'; exit 0; }
 

@@ -207,11 +207,11 @@ Kit {
         hyprai_Model: ["ai", "Panda Hypr AI", "Model"], hyprai_MaxTokens: ["ai", "Answers", "Answer length"], hyprai_Temperature: ["ai", "Answers", "Creativity"],
         hyprai_SimpleEnglish: ["ai", "Answers", "Short answers"], hyprai_Thinking: ["ai", "Answers", "Think before answering"], hyprai_MemoryLimit: ["ai", "Memory", "Memory limit"],
         hyprai_Unload: ["ai", "Memory", "Keep loaded after closing"], hyprai_GpuLayers: ["ai", "Memory", "Use the graphics card"],
-        share_FollowTheme: ["interface", "File Sharing", "Follows the theme"], share_Inverted: ["interface", "File Sharing", "Inverted"], share_Folder: ["interface", "File Sharing", "Start folder"], share_Root: ["interface", "File Sharing", "Shared folder"],
+        share_FollowTheme: ["interface", "File Sharing", "Follows the theme"], share_View: ["interface", "File Sharing", "View"], share_IconSize: ["interface", "File Sharing", "Icon size"], share_Thumbs: ["interface", "File Sharing", "Picture previews"], share_Radius: ["interface", "File Sharing", "Round corners"], share_Confirm: ["interface", "File Sharing", "Ask before a transfer"], share_ConfirmTime: ["interface", "File Sharing", "Answer time"], share_Inverted: ["interface", "File Sharing", "Inverted"], share_Folder: ["interface", "File Sharing", "Start folder"], share_Root: ["interface", "File Sharing", "Shared folder"],
         share_Hidden: ["interface", "File Sharing", "Hidden files"], share_Overwrite: ["interface", "File Sharing", "Replace files"], share_Name: ["interface", "File Sharing", "Computer name"], share_Port: ["interface", "File Sharing", "Port"],
         connections_FollowTheme: ["interface", "Network Connections", "Follows the theme"], connections_Inverted: ["interface", "Network Connections", "Inverted"], connections_Graph: ["interface", "Network Connections", "Traffic graph"], connections_Interval: ["interface", "Network Connections", "Read every"],
         updater_AutoFix: ["interface", "Updater", "Fix settings by itself"], updater_AutoSetup: ["interface", "Updater", "Set up a new computer"], updater_Notify: ["interface", "Updater", "Tell me what it changed"], updater_Corner: ["interface", "Updater", "Corner"],
-        updater_Interval: ["interface", "Updater", "Check every"], updater_IconSize: ["interface", "Updater", "Badge size"], snip_ScreenFolder: ["interface", "Screenshot", "Save folder"], snip_ScreenCopy: ["interface", "Screenshot", "Copy it too"], snip_ScreenNotify: ["interface", "Screenshot", "Tell me when it is saved"],
+        updater_Interval: ["interface", "Updater", "Check every"], updater_IconSize: ["interface", "Updater", "Badge size"], snip_ScreenFolder: ["interface", "Screenshot", "Save folder"], snip_ScreenSelect: ["interface", "Screenshot", "Select the area"], snip_ScreenCopy: ["interface", "Screenshot", "Copy it too"], snip_ScreenNotify: ["interface", "Screenshot", "Tell me when it is saved"],
         editor_Step: ["editor", "Editor", "Step"], editor_Magnet: ["editor", "Editor", "Magnet"], editor_Readout: ["editor", "Editor", "Show sizes"],
         dolphin_Preset: ["style", "Profile", "Setting presets"], desktop_Inverted: ["style", "Desktop widgets", "Inverted"], desktop_Contrast: ["style", "Desktop widgets", "Contrast"], snip_Smart: ["interface", "Screenshot", "Smart selection"], snip_Content: ["interface", "Screenshot", "Find pictures and boxes"], snip_Guides: ["interface", "Screenshot", "Guide lines"], snip_Labels: ["interface", "Screenshot", "Name and size"], desktop_ContrastStrength: ["style", "Desktop widgets", "Contrast strength"],
         media_Violence: ["interface", "Media Player", "Violence"], media_Sensitivity: ["interface", "Media Player", "Drop sensitivity"], media_BackdropBlur: ["interface", "Media Player", "Background clarity"], media_BackdropOpacity: ["interface", "Media Player", "Background strength"], widget_MediaBackdrop: ["interface", "Media Player", "Cover in the catbar panel"], media_Tempo: ["interface", "Media Player", "Tempo spin"], media_Gain: ["interface", "Media Player", "Bar height"], media_Sync: ["interface", "Media Player", "Beat timing"],
@@ -2592,7 +2592,7 @@ Kit {
                 Flip { label: "Name and size"; note: "Shows what is selected and its size in pixels next to the selection"; name: "snip_Labels" }
                 RowLine {
                     label: "Save folder"
-                    note: "Super + Print saves a picture of the whole screen in this folder"
+                    note: "The Screenshot to a folder key saves its picture in this folder"
                     name: "snip_ScreenFolder"
                     Entry {
                         id: shotEntry
@@ -2602,21 +2602,33 @@ Kit {
                     }
                     Push { text: root.word("Browse"); code: "f07c"; onClicked: root.browseFor(root.word("Choose a folder"), root.abs(String(root.cfg?.snip_ScreenFolder ?? "")), [], f => root.set(["snip_ScreenFolder"], root.rel(f)), true) }
                 }
-                Flip { label: "Copy it too"; note: "Also puts the Super + Print picture on the clipboard"; name: "snip_ScreenCopy"; first: true }
+                Flip { label: "Select the area"; note: "The Screenshot to a folder key opens the same selection as the screenshot tool and saves what you select. Off saves the whole screen at once."; name: "snip_ScreenSelect"; first: true }
+                Flip { label: "Copy it too"; note: "Also puts the saved picture on the clipboard"; name: "snip_ScreenCopy"; first: true }
                 Flip { label: "Tell me when it is saved"; note: "Shows a notification with the name of the file"; name: "snip_ScreenNotify"; first: true }
             }
 
             Group {
                 key: "File Sharing"
                 icon: "f1e0"
-                names: ["share_FollowTheme", "share_Inverted", "share_Folder", "share_Root", "share_Hidden", "share_Overwrite", "share_Name", "share_Port"]
+                names: ["share_FollowTheme", "share_Inverted", "share_View", "share_IconSize", "share_Thumbs", "share_Radius", "share_Confirm", "share_ConfirmTime", "share_Folder", "share_Root", "share_Hidden", "share_Overwrite", "share_Name", "share_Port"]
                 RowLine {
                     label: "Open File Sharing"
                     note: "Copies files between your computers. Super + Shift + Z also opens it. Add a computer there with the code that the other computer shows."
                     Push { text: root.word("Open"); code: "f1e0"; onClicked: Reveal.stage("share", true) }
                 }
-                Flip { label: "Follows the theme"; note: "Off gives File Sharing its own black and white look. On uses the theme colours."; name: "share_FollowTheme" }
+                Flip { label: "Follows the theme"; note: "Off gives File Sharing its own black and white look. On uses the theme colours."; name: "share_FollowTheme"; first: true }
                 Flip { label: "Inverted"; note: "Swaps black and white, or the light and dark theme colours"; name: "share_Inverted" }
+                RowLine {
+                    label: "View"
+                    note: "Shows files as icons or as a list"
+                    name: "share_View"
+                    Choice { options: [["Icons", "grid"], ["List", "list"]]; value: String(root.cfg?.share_View ?? "grid"); onChosen: v => root.set(["share_View"], v) }
+                }
+                Dial { visible: root.cfg?.share_View !== "list"; label: "Icon size"; note: "Size of the file and folder icons in File Sharing"; name: "share_IconSize"; low: 2; high: 6; step: 0.2; first: 3.2; digits: 1 }
+                Flip { visible: root.cfg?.share_View !== "list"; label: "Picture previews"; note: "Shows a small preview of each picture on this computer in place of its icon"; name: "share_Thumbs"; first: true }
+                Dial { label: "Round corners"; note: "How round the corners in File Sharing are"; name: "share_Radius"; low: 0; high: 24; step: 1; first: 12; unit: " px" }
+                Flip { label: "Ask before a transfer"; note: "Another computer must wait for your answer before it copies files to this computer or downloads files from it. Always allow stops the question for that computer."; name: "share_Confirm"; first: true }
+                Dial { visible: root.cfg?.share_Confirm !== false; label: "Answer time"; note: "How long the question waits for your answer. After this time the transfer is declined."; name: "share_ConfirmTime"; low: 10; high: 300; step: 10; first: 60; unit: " s" }
                 RowLine {
                     label: "Start folder"
                     note: "The folder on this computer that File Sharing shows first"

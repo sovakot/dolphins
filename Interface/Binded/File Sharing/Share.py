@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import collections
 import ctypes
 import fcntl
 import hashlib
@@ -7,6 +8,7 @@ import json
 import os
 import queue
 import secrets
+import select
 import signal
 import socket
 import socketserver
@@ -18,6 +20,7 @@ import time
 CHUNK = 1 << 18
 MARK = b"dolphin-share?"
 LIMIT = 50000
+OUT = threading.Lock()
 
 
 def now():
@@ -25,8 +28,10 @@ def now():
 
 
 def say(o):
-    sys.stdout.write(json.dumps(o, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    line = json.dumps(o, ensure_ascii=False) + "\n"
+    with OUT:
+        sys.stdout.write(line)
+        sys.stdout.flush()
 
 
 def home(p):
@@ -210,6 +215,58 @@ def walk(path, dots):
     return files, dirs
 
 
+def spots(names, root=None):
+    out, seen, own = [], set(), home("~")
+    for raw in ([root] if root else []) + list(names):
+        full = home(raw)
+        if not os.path.isdir(full):
+            continue
+        if root:
+            if full != root and not full.startswith(root.rstrip("/") + "/"):
+                continue
+            where = "/" if full == root else "/" + os.path.relpath(full, root)
+        else:
+            where = full
+        if where in seen:
+            continue
+        seen.add(where)
+        out.append({"n": os.path.basename(full) or "/", "p": where, "h": full == own})
+    return out
+
+
+def gone(s):
+    try:
+        if not select.select([s], [], [], 0)[0]:
+            return False
+        s.settimeout(0.05)
+        return s.recv(1) == b""
+    except (ssl.SSLWantReadError, socket.timeout):
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+class Meter:
+    def __init__(self):
+        self.marks = collections.deque()
+        self.last = 0
+
+    def due(self, gap):
+        t = now()
+        if t - self.last < gap:
+            return False
+        self.last = t
+        return True
+
+    def rate(self, done):
+        t = now()
+        self.marks.append((t, done))
+        while len(self.marks) > 2 and t - self.marks[0][0] > 3:
+            self.marks.popleft()
+        a, b = self.marks[0], self.marks[-1]
+        return int((b[1] - a[1]) / (b[0] - a[0])) if b[0] - a[0] > 0.15 else 0
+
+
 def free_name(folder, name):
     full = os.path.join(folder, name)
     if not os.path.lexists(full):
@@ -222,12 +279,114 @@ def free_name(folder, name):
 
 
 class Server:
-    def __init__(self, store, root, dots):
+    def __init__(self, store, root, dots, confirm, wait, places):
         self.store = store
         self.root = home(root)
         self.dots = dots
+        self.confirm = confirm
+        self.wait = wait
+        self.places = places
         self.fails = []
+        self.asks = {}
+        self.grants = {}
         self.guard = threading.Lock()
+
+    def under(self, rel, top):
+        return rel == top or rel.startswith(top.rstrip("/") + "/")
+
+    def reply(self, key, ok, always):
+        with self.guard:
+            hold = self.asks.get(key)
+        if hold:
+            hold["ok"] = ok
+            hold["always"] = always
+            hold["event"].set()
+
+    def prompt(self, s, key, who, g, names, more):
+        hold = {"event": threading.Event(), "ok": False, "always": False}
+        with self.guard:
+            self.asks[key] = hold
+        say({"ev": "ask", "key": key, "id": who, "peer": g["name"], "kind": g["kind"], "count": g["of"], "total": g["total"], "names": names, "more": more, "to": g["to"], "wait": self.wait})
+        end, why = now() + self.wait, "no answer"
+        try:
+            while now() < end and not hold["event"].wait(0.2):
+                if gone(s):
+                    why = "stopped"
+                    break
+        finally:
+            with self.guard:
+                self.asks.pop(key, None)
+            s.settimeout(60)
+        if hold["event"].is_set():
+            why = "allowed" if hold["ok"] else "declined"
+            if hold["ok"] and hold["always"]:
+                self.store.touch(who, trust=True)
+        say({"ev": "ask-end", "key": key, "why": why})
+        return why
+
+    def ask(self, s, m, who, peer):
+        kind = "get" if m.get("kind") == "get" else "send"
+        g = {"peer": who, "name": str(m.get("from") or peer.get("name") or "")[:60], "kind": kind, "until": now() + 30, "busy": 0, "done": 0, "at": 0, "seen": False, "meter": Meter(), "file": "", "to": "", "allow": None}
+        extra = {}
+        if kind == "get":
+            paths = [str(p) for p in (m.get("paths") or [])]
+            files, dirs = [], []
+            for p in paths:
+                a, b = walk(self.inside(p), self.dots)
+                files += [{"p": x["p"], "s": x["s"], "f": self.rel(x["f"])} for x in a]
+                dirs += b
+            g.update(of=len(files), total=sum(f["s"] for f in files), allow={f["f"] for f in files})
+            names, more = [p.rstrip("/").rsplit("/", 1)[-1] for p in paths[:6]], max(0, len(paths) - 6)
+            extra = {"files": files, "dirs": dirs}
+        else:
+            g.update(of=max(0, int(m.get("count") or 0)), total=max(0, int(m.get("total") or 0)), to=self.rel(self.inside(m.get("to"))))
+            names, more = [str(n)[:120] for n in (m.get("names") or [])][:6], max(0, int(m.get("more") or 0))
+        key = secrets.token_hex(8)
+        if self.confirm and not peer.get("trust"):
+            why = self.prompt(s, key, who, g, names, more)
+            if why != "allowed":
+                return send_line(s, {"ok": False, "why": why})
+        g["until"] = now() + 30
+        with self.guard:
+            self.grants[key] = g
+        send_line(s, dict(extra, ok=True, grant=key))
+
+    def grant(self, m, who, kind, peer):
+        key = str(m.get("grant") or "")
+        with self.guard:
+            g = self.grants.get(key)
+            if g and (g["peer"] != who or g["kind"] != kind or (not g["busy"] and now() > g["until"])):
+                g = None
+            if g:
+                g["busy"] += 1
+        if g is None and self.confirm and not peer.get("trust"):
+            raise OSError("not allowed" if key else "Update Dolphin on this computer")
+        return key, g
+
+    def free(self, g, good=True):
+        if g:
+            with self.guard:
+                g["busy"] -= 1
+                g["until"] = now() + (20 if good else 5)
+
+    def flow(self, key, g, state="run", force=False):
+        if state == "run" and not force and not g["meter"].due(0.2):
+            return
+        g["seen"] = True
+        say({"ev": "flow", "key": key, "id": g["peer"], "peer": g["name"], "kind": g["kind"], "state": state, "at": g["at"], "of": g["of"], "done": g["done"], "total": g["total"], "name": g["file"],
+             "rate": g["meter"].rate(g["done"]) if state == "run" else 0})
+
+    def sweep(self):
+        while True:
+            time.sleep(2)
+            dead = []
+            with self.guard:
+                for k, g in list(self.grants.items()):
+                    if not g["busy"] and now() > g["until"]:
+                        dead.append((k, self.grants.pop(k)))
+            for k, g in dead:
+                if g["seen"]:
+                    self.flow(k, g, "stop")
 
     def inside(self, rel):
         rel = str(rel or "/")
@@ -325,8 +484,20 @@ class Server:
                 send_line(s, {"ok": True})
             elif op == "ls":
                 full = self.inside(m.get("path"))
-                send_line(s, {"ok": True, "path": self.rel(full), "items": listing(full, self.dots, self.root)})
+                send_line(s, {"ok": True, "path": self.rel(full), "items": listing(full, self.dots, self.root), "places": spots(self.places, self.root)})
+            elif op == "ask":
+                self.ask(s, m, who, peer)
+            elif op == "end":
+                key = str(m.get("grant") or "")
+                with self.guard:
+                    g = self.grants.get(key)
+                    g = self.grants.pop(key) if g and g["peer"] == who else None
+                if g and g["seen"]:
+                    self.flow(key, g, "done" if m.get("state") == "done" else "stop")
+                send_line(s, {"ok": True})
             elif op == "walk":
+                key, g = self.grant(m, who, "get", peer)
+                self.free(g)
                 files, dirs = [], []
                 for p in m.get("paths") or []:
                     a, b = walk(self.inside(p), self.dots)
@@ -334,33 +505,71 @@ class Server:
                     dirs += b
                 send_line(s, {"ok": True, "files": files, "dirs": dirs})
             elif op == "get":
-                full = self.inside(m.get("path"))
-                size = os.path.getsize(full)
-                with open(full, "rb") as src:
-                    send_line(s, {"ok": True, "size": size, "time": int(os.path.getmtime(full))})
-                    left = size
-                    while left > 0:
-                        buf = src.read(min(CHUNK, left))
-                        if not buf:
-                            raise OSError("file got shorter")
-                        s.sendall(buf)
-                        left -= len(buf)
+                key, g = self.grant(m, who, "get", peer)
+                good = False
+                try:
+                    self.give(s, m, key, g)
+                    good = True
+                finally:
+                    self.free(g, good)
             elif op == "mkdir":
-                os.makedirs(self.inside(m.get("path")), exist_ok=True)
+                key, g = self.grant(m, who, "send", peer)
+                try:
+                    full = self.inside(m.get("path"))
+                    if g and not self.under(self.rel(full), g["to"]):
+                        raise OSError("not allowed")
+                    os.makedirs(full, exist_ok=True)
+                finally:
+                    self.free(g)
                 send_line(s, {"ok": True})
             elif op == "put":
-                self.take(s, f, m)
+                key, g = self.grant(m, who, "send", peer)
+                good = False
+                try:
+                    self.take(s, f, m, key, g)
+                    good = True
+                finally:
+                    self.free(g, good)
             else:
                 send_line(s, {"ok": False, "why": "unknown request"})
         except OSError as e:
             send_line(s, {"ok": False, "why": e.strerror or str(e)})
 
-    def take(self, s, f, m):
+    def give(self, s, m, key, g):
+        full = self.inside(m.get("path"))
+        if g and self.rel(full) not in g["allow"]:
+            raise OSError("not allowed")
+        size = os.path.getsize(full)
+        if g:
+            g["file"] = os.path.basename(full)
+            self.flow(key, g, force=not g["seen"])
+        with open(full, "rb") as src:
+            send_line(s, {"ok": True, "size": size, "time": int(os.path.getmtime(full))})
+            left = size
+            while left > 0:
+                buf = src.read(min(CHUNK, left))
+                if not buf:
+                    raise OSError("file got shorter")
+                s.sendall(buf)
+                left -= len(buf)
+                if g:
+                    g["done"] += len(buf)
+                    self.flow(key, g)
+        if g:
+            g["at"] += 1
+            self.flow(key, g, force=True)
+
+    def take(self, s, f, m, key, g):
         folder = self.inside(m.get("dir"))
         name = os.path.basename(str(m.get("name") or ""))
         size = int(m.get("size") or 0)
         if not name or (not self.dots and hidden(name)) or size < 0:
             raise OSError("not allowed")
+        if g:
+            if not self.under(self.rel(folder), g["to"]):
+                raise OSError("not allowed")
+            g["file"] = name
+            self.flow(key, g, force=not g["seen"])
         os.makedirs(folder, exist_ok=True)
         full = os.path.join(folder, name) if m.get("over") else free_name(folder, name)
         part = full + ".part"
@@ -374,6 +583,9 @@ class Server:
                         raise OSError("connection lost")
                     dst.write(buf)
                     left -= len(buf)
+                    if g:
+                        g["done"] += len(buf)
+                        self.flow(key, g)
             if m.get("time"):
                 os.utime(part, (int(m["time"]), int(m["time"])))
             os.replace(part, full)
@@ -383,6 +595,9 @@ class Server:
             except OSError:
                 pass
             raise
+        if g:
+            g["at"] += 1
+            self.flow(key, g, force=True)
         send_line(s, {"ok": True, "name": os.path.basename(full)})
 
 
@@ -409,7 +624,16 @@ def serve(a):
         pass
     store = Store(a.state, a.name, a.port)
     store.load()
-    srv = Server(store, a.root, a.hidden)
+    srv = Server(store, a.root, a.hidden, a.confirm, a.wait, a.places)
+
+    def listen():
+        for raw in sys.stdin:
+            try:
+                m = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(m, dict) and m.get("cmd") == "answer":
+                srv.reply(str(m.get("key")), bool(m.get("ok")), bool(m.get("always")))
 
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):
@@ -430,6 +654,8 @@ def serve(a):
         say({"ev": "serve", "ok": False, "why": "port %d is in use" % a.port})
         sys.exit(2)
     threading.Thread(target=beacon, args=(store, a.port), daemon=True).start()
+    threading.Thread(target=srv.sweep, daemon=True).start()
+    threading.Thread(target=listen, daemon=True).start()
     say({"ev": "serve", "ok": True, "port": a.port})
     signal.signal(signal.SIGTERM, lambda *x: os._exit(0))
     tcp.serve_forever()
@@ -443,6 +669,8 @@ class Panel:
         self.stop = threading.Event()
         self.busy = False
         self.dots = a.hidden
+        self.waiting = None
+        self.grant = ""
 
     def open(self, peer, timeout=4, key=None, identity=None):
         raw = socket.create_connection((peer["host"], int(peer.get("port") or self.a.port)), timeout=timeout)
@@ -474,7 +702,7 @@ class Panel:
         except OSError as e:
             why = e.strerror or str(e)
         out.append({"id": peer["id"], "name": peer.get("name", ""), "host": peer.get("host", ""), "port": peer.get("port", self.a.port), "state": state, "why": why,
-                    "dir": peer.get("dir", ""), "remote": peer.get("remote", "/")})
+                    "dir": peer.get("dir", ""), "remote": peer.get("remote", "/"), "trust": bool(peer.get("trust"))})
 
     def scan(self, wait=0.9):
         me = self.store.load()["id"]
@@ -579,7 +807,7 @@ class Panel:
         try:
             if not os.path.isdir(path):
                 path = home("~")
-            say({"ev": "ls", "side": "local", "ok": True, "path": path, "items": listing(path, self.dots)})
+            say({"ev": "ls", "side": "local", "ok": True, "path": path, "items": listing(path, self.dots), "places": spots(self.a.places)})
         except OSError as e:
             say({"ev": "ls", "side": "local", "ok": False, "path": path, "items": [], "why": e.strerror or str(e)})
 
@@ -594,7 +822,7 @@ class Panel:
                 r = self.ask(p, {"op": "ls", "path": "/"})
             if not r.get("ok"):
                 raise OSError(str(r.get("why") or "refused"))
-            say({"ev": "ls", "side": "remote", "id": pid, "ok": True, "path": r.get("path", "/"), "items": r.get("items") or []})
+            say({"ev": "ls", "side": "remote", "id": pid, "ok": True, "path": r.get("path", "/"), "items": r.get("items") or [], "places": r.get("places") or []})
         except ssl.SSLError:
             say({"ev": "ls", "side": "remote", "id": pid, "ok": False, "path": path, "items": [], "why": "This computer was removed on the other side"})
         except OSError as e:
@@ -608,26 +836,66 @@ class Panel:
             m = self.jobs.get()
             self.busy = True
             self.stop.clear()
-            kind = m["cmd"]
+            self.grant = ""
+            kind, p, state, last = m["cmd"], None, "done", {}
             try:
                 p = self.store.peer(str(m.get("id")))
                 if not p:
                     raise OSError("not paired")
-                if kind == "send":
-                    self.send(p, m)
-                else:
-                    self.fetch(p, m)
+                last = self.send(p, m) if kind == "send" else self.fetch(p, m)
             except ssl.SSLError:
-                self.note(kind, "fail", note="This computer was removed on the other side")
+                state = "stop" if self.stop.is_set() else "fail"
+                last = {"note": "stopped" if self.stop.is_set() else "This computer was removed on the other side"}
             except OSError as e:
-                self.note(kind, "stop" if self.stop.is_set() else "fail", note=e.strerror or str(e))
+                state = "stop" if self.stop.is_set() else "fail"
+                last = {"note": "stopped" if self.stop.is_set() else e.strerror or str(e)}
+            if p and self.grant:
+                try:
+                    self.ask(p, {"op": "end", "grant": self.grant, "state": state}, 2)
+                except (OSError, ssl.SSLError):
+                    pass
             self.busy = False
+            self.note(kind, state, **last)
 
-    def tick(self, kind, name, at, of, done, total, last):
-        t = now()
-        if t - last[0] >= 0.1:
-            last[0] = t
-            self.note(kind, "run", name=name, at=at, of=of, done=done, total=total)
+    def permit(self, p, kind, req):
+        self.note(kind, "wait", peer=p.get("name", ""))
+        s = self.open(p, 6)
+        self.waiting = s
+        try:
+            s.settimeout(400)
+            send_line(s, dict(req, op="ask", kind=kind, **{"from": self.a.name}))
+            r = read_line(s.makefile("rb"))
+        finally:
+            self.waiting = None
+            try:
+                s.close()
+            except OSError:
+                pass
+        if self.stop.is_set():
+            raise OSError("stopped")
+        if r is None:
+            raise OSError("connection lost")
+        if not r.get("ok"):
+            why = str(r.get("why") or "refused")
+            if why == "unknown request":
+                return r
+            raise OSError({"declined": "The other computer declined", "no answer": "The other computer did not answer"}.get(why, why))
+        self.grant = str(r.get("grant") or "")
+        return r
+
+    def halt(self):
+        self.stop.set()
+        s = self.waiting
+        if s:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def tick(self, kind, name, at, of, done, total, meter):
+        if meter.due(0.1):
+            rate = meter.rate(done)
+            self.note(kind, "run", name=name, at=at, of=of, done=done, total=total, rate=rate, left=int((total - done) / rate) if rate > 0 else -1)
 
     def send(self, p, m):
         files, dirs = [], []
@@ -636,10 +904,12 @@ class Panel:
             files += a
             dirs += b
         to = str(m.get("to") or "/")
-        total, done, last = sum(f["s"] for f in files), 0, [0]
-        self.note("send", "run", name="", at=0, of=len(files), done=0, total=total)
+        total, done, last = sum(f["s"] for f in files), 0, Meter()
+        tops = [os.path.basename(home(x)) for x in (m.get("files") or [])]
+        self.permit(p, "send", {"to": to, "count": len(files), "total": total, "names": tops[:6], "more": max(0, len(tops) - 6)})
+        self.note("send", "run", name="", at=0, of=len(files), done=0, total=total, rate=0, left=-1)
         for d in dirs:
-            r = self.ask(p, {"op": "mkdir", "path": to.rstrip("/") + "/" + d})
+            r = self.ask(p, {"op": "mkdir", "path": to.rstrip("/") + "/" + d, "grant": self.grant})
             if not r.get("ok"):
                 raise OSError(str(r.get("why") or "refused"))
         for i, f in enumerate(files):
@@ -648,7 +918,7 @@ class Panel:
             sub = os.path.dirname(f["p"])
             with self.open(p) as s, open(f["f"], "rb") as src:
                 rf = s.makefile("rb")
-                send_line(s, {"op": "put", "dir": to.rstrip("/") + "/" + sub if sub else to, "name": os.path.basename(f["p"]), "size": f["s"], "time": int(os.path.getmtime(f["f"])), "over": bool(m.get("over")), "from": self.a.name})
+                send_line(s, {"op": "put", "dir": to.rstrip("/") + "/" + sub if sub else to, "name": os.path.basename(f["p"]), "size": f["s"], "time": int(os.path.getmtime(f["f"])), "over": bool(m.get("over")), "from": self.a.name, "grant": self.grant})
                 r = read_line(rf) or {}
                 if not r.get("ok"):
                     raise OSError(str(r.get("why") or "refused"))
@@ -666,17 +936,19 @@ class Panel:
                 r = read_line(rf) or {}
                 if not r.get("ok"):
                     raise OSError(str(r.get("why") or "not saved"))
-        self.note("send", "done", at=len(files), of=len(files), done=done, total=total)
+        return {"at": len(files), "of": len(files), "done": done, "total": total}
 
     def fetch(self, p, m):
         to = home(m.get("to") or self.a.folder)
         os.makedirs(to, exist_ok=True)
-        r = self.ask(p, {"op": "walk", "paths": m.get("files") or []}, 20)
+        r = self.permit(p, "get", {"paths": m.get("files") or []})
+        if not r.get("ok"):
+            r = self.ask(p, {"op": "walk", "paths": m.get("files") or []}, 20)
         if not r.get("ok"):
             raise OSError(str(r.get("why") or "refused"))
         files, dirs = r.get("files") or [], r.get("dirs") or []
-        total, done, last = sum(int(f.get("s") or 0) for f in files), 0, [0]
-        self.note("get", "run", name="", at=0, of=len(files), done=0, total=total)
+        total, done, last = sum(int(f.get("s") or 0) for f in files), 0, Meter()
+        self.note("get", "run", name="", at=0, of=len(files), done=0, total=total, rate=0, left=-1)
         for d in dirs:
             parts = [x for x in str(d).split("/") if x not in ("", ".", "..")]
             if parts:
@@ -693,7 +965,7 @@ class Panel:
             part = full + ".part"
             with self.open(p) as s:
                 rf = s.makefile("rb")
-                send_line(s, {"op": "get", "path": f.get("f"), "from": self.a.name})
+                send_line(s, {"op": "get", "path": f.get("f"), "from": self.a.name, "grant": self.grant})
                 head = read_line(rf) or {}
                 if not head.get("ok"):
                     raise OSError(str(head.get("why") or "refused"))
@@ -719,7 +991,7 @@ class Panel:
                     except OSError:
                         pass
                     raise
-        self.note("get", "done", at=len(files), of=len(files), done=done, total=total)
+        return {"at": len(files), "of": len(files), "done": done, "total": total}
 
     def run(self):
         try:
@@ -754,6 +1026,10 @@ class Panel:
                     kv = {k: str(m[k]) for k in ("dir", "remote") if isinstance(m.get(k), str)}
                     if kv and self.store.peer(str(m.get("id"))):
                         self.store.touch(str(m.get("id")), **kv)
+                elif c == "trust":
+                    if self.store.peer(str(m.get("id"))):
+                        self.store.touch(str(m.get("id")), trust=bool(m.get("on")))
+                        threading.Thread(target=self.peers, args=(False,), daemon=True).start()
                 elif c == "dots":
                     self.dots = bool(m.get("on"))
                 elif c in ("send", "get"):
@@ -762,7 +1038,7 @@ class Panel:
                     else:
                         self.jobs.put(m)
                 elif c == "stop":
-                    self.stop.set()
+                    self.halt()
             except (OSError, ValueError) as e:
                 say({"ev": "error", "why": str(e)})
         self.invite(False)
@@ -777,9 +1053,18 @@ def main():
     ap.add_argument("--folder", default="~/Downloads")
     ap.add_argument("--name", default="")
     ap.add_argument("--hidden", type=int, default=0)
+    ap.add_argument("--confirm", type=int, default=1)
+    ap.add_argument("--wait", type=int, default=60)
+    ap.add_argument("--places", default="[]")
     a = ap.parse_args()
     a.name = (a.name or socket.gethostname() or "computer")[:60]
     a.hidden = bool(a.hidden)
+    a.confirm = bool(a.confirm)
+    a.wait = max(5, min(300, a.wait))
+    try:
+        a.places = [str(x) for x in json.loads(a.places)][:24]
+    except (ValueError, TypeError):
+        a.places = []
     if not hasattr(ssl.SSLContext, "set_psk_server_callback"):
         say({"ev": "serve", "ok": False, "why": "File Sharing needs Python 3.13 or newer"})
         sys.exit(3)

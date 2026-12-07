@@ -228,7 +228,8 @@ Scope {
                     required property int tag
                     required property bool plain
                     readonly property real reach: Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)) + 2
-                    property real size: 0
+                    readonly property real size: flow * reach
+                    property real flow: 0
                     property bool whole: false
                     anchors.fill: parent
 
@@ -271,15 +272,15 @@ Scope {
                         height: width
                         radius: drop.size
                         color: "transparent"
-                        border.width: Math.max(1, Math.round(4 * (1 - drop.size / drop.reach)))
-                        border.color: Qt.rgba(1, 1, 1, 0.55 * (1 - drop.size / drop.reach))
+                        border.width: Math.max(1, Math.round(4 * (1 - drop.flow)))
+                        border.color: Qt.rgba(1, 1, 1, 0.55 * (1 - drop.flow))
                     }
                     NumberAnimation {
                         id: grow
                         target: drop
-                        property: "size"
+                        property: "flow"
                         from: 0
-                        to: drop.reach
+                        to: 1
                         duration: Motion.span(Math.round(wall.swift * 1000))
                         easing.type: Easing.OutQuad
                         onFinished: { drop.whole = true; wall.landed(drop.tag) }
